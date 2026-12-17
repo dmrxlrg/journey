@@ -471,6 +471,82 @@ body {
   height: auto;
   display: block;
 }
+/* Faz 4.2: Benzersiz şık renkleri & çoklu detaylı görünüm */
+.swatch.used {
+  opacity: 0.25;
+  cursor: not-allowed;
+  position: relative;
+  transform: none;
+}
+.swatch.used::after {
+  content: "×";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.detail-select-all.active {
+  background: var(--gold-card);
+  color: var(--ink);
+  border-color: var(--gold);
+}
+
+.cal-multi-bars {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  padding: 0 4px;
+  margin-top: auto;
+}
+.cal-multi-bar {
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(253, 224, 145, 0.14);
+  overflow: hidden;
+}
+.cal-multi-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.18s ease;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gold-faint);
+}
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--cream);
+}
+.chart-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
 
 
 
