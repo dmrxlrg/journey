@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-    <div class="ios-top-cover"></div>
+  <div class="ios-top-cover"></div>
+
   <div class="micro-bar">
-    <span class="version-badge">v0.3</span>
+    <span class="version-badge">V0.3</span>
     <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Başlatılıyor...</div></div>
   </div>
 
@@ -48,8 +49,6 @@
         <div class="tag-chips-row" id="extraChipsRow"></div>
 
         <div class="add-block" id="managePanel">
-          <div class="sub-block-title">Sabit Şık Ekle</div>
-                  <div class="sub-block-title">Sabit Şık Ekle</div>
           <div class="inline-add">
             <input type="text" id="newHabitName" placeholder="Yeni şık adı (ör. Satranç, Su)..." />
             <button class="add-btn" id="addHabitBtn">Ekle</button>
@@ -65,10 +64,6 @@
             <input type="number" id="newHabitTarget" placeholder="Hedef (ör. 2.5)" step="any" />
             <input type="number" id="newHabitStep" placeholder="Adım (ör. 0.5)" step="any" />
           </div>
-          <div class="color-row" id="colorPalette">
-            <span class="color-row-label">Renk:</span>
-          </div>
-
           <div class="color-row" id="colorPalette">
             <span class="color-row-label">Renk:</span>
           </div>
@@ -93,10 +88,6 @@
       </div>
     </div>
   </div>
-    <div class="settings-card">
-      <div class="settings-title">Arşivlenen Şıklar</div>
-      <div class="test-days-box" id="archivedHabitsBox"></div>
-    </div>
 
   <!-- SEKME 2: AYLIK -->
   <div class="tab-view" id="viewMonthly">
@@ -123,6 +114,11 @@
     </div>
 
     <div class="settings-card">
+      <div class="settings-title">Arşivlenen Şıklar</div>
+      <div class="test-days-box" id="archivedHabitsBox"></div>
+    </div>
+
+    <div class="settings-card">
       <div class="settings-title">Veri & Yedekleme</div>
       <div class="settings-meta" id="cacheStatus">Yerel önbellek aktif</div>
       <div class="backup-row">
@@ -135,7 +131,7 @@
     <div class="settings-card">
       <div class="settings-title">Uygulama Bilgisi</div>
       <div class="settings-meta">
-        Sürüm: <strong>v0.3 (Modüler)</strong><br />
+        Sürüm: <strong>V0.3</strong><br />
         Aktif Profil: <strong id="settingsUserLabel">demir</strong><br />
         İpucu: Günlük ekranda ay adına dokunarak anında bugüne dönebilirsin.
       </div>
