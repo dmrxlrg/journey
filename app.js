@@ -316,11 +316,25 @@ function renderThreeDays() {
     const card = document.createElement("div");
     card.className = "day-card" + (isCenter ? " center-day" : "") + (dStr === today ? " is-today" : "");
 
+        const dayValues = (allLogs[dStr] && allLogs[dStr].values) || {};
     const sqHtml = habitKeys.map((id) => {
-      const col = habits[id].color || "#FDE091";
-      const done = !!dayChecks[id];
-      return `<span class="habit-sq ${done ? "done" : ""}" style="--sq-color: ${col};" title="${habits[id].name}"></span>`;
+      const h = habits[id];
+      const col = h.color || "#FDE091";
+      let fill = 0;
+
+      if (h.type === "numeric" && h.target > 0) {
+        const pct = ((dayValues[id] || 0) / h.target) * 100;
+        if (pct >= 100) fill = 100;
+        else if (pct >= 75) fill = 75;
+        else if (pct >= 50) fill = 50;
+        else if (pct >= 25) fill = 25;
+      } else {
+        fill = dayChecks[id] ? 100 : 0;
+      }
+
+      return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
     }).join("");
+
 
     const isPast = dStr < today;
     const hasAnyActivity = Object.values(dayChecks).some(Boolean)
