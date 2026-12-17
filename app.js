@@ -15,6 +15,7 @@ let pendingNote = null;
 let undoTimer = null;
 let lastUndoAction = null;
 
+// DOM Referansları
 const threeDayStrip = document.getElementById("threeDayStrip");
 const dailyMonthLabel = document.getElementById("dailyMonthLabel");
 const habitList = document.getElementById("habitList");
@@ -37,6 +38,9 @@ const testDaysBox = document.getElementById("testDaysBox");
 const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
+const habitTypeSelect = document.getElementById("habitTypeSelect");
+const numericFields = document.getElementById("numericFields");
+const archivedHabitsBox = document.getElementById("archivedHabitsBox");
 
 function setSyncState(state, text) {
   syncDot.className = "sync-dot " + state;
@@ -63,6 +67,7 @@ undoBtn.onclick = async () => {
   try { await fn(); } catch (err) { console.error("Geri alma hatası:", err); }
 };
 
+// Anında Not Kaydı
 async function flushPendingNote() {
   if (!pendingNote) return;
   const { dateStr, value } = pendingNote;
@@ -70,7 +75,9 @@ async function flushPendingNote() {
   clearTimeout(noteTimer);
   try {
     await store.saveNote(dateStr, value);
-    if (selectedDate === dateStr) noteStatus.innerText = store.isOnlineDb() ? "Kaydedildi" : "Yerelde kayıtlı";
+    if (selectedDate === dateStr) {
+      noteStatus.innerText = store.isOnlineDb() ? "Kaydedildi" : "Yerelde kayıtlı";
+    }
   } catch {
     if (selectedDate === dateStr) noteStatus.innerText = "Yerelde kayıtlı";
   }
@@ -87,6 +94,7 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("offline", () => setSyncState("err", "Çevrimdışı (Yerel)"));
 
+// Sekme & Gün Geçişleri
 function switchTab(tabName) {
   flushPendingNote();
   activeTab = tabName;
@@ -97,7 +105,10 @@ function switchTab(tabName) {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
   if (tabName === "monthly") renderMonthly();
-  if (tabName === "settings") renderTagTester();
+  if (tabName === "settings") {
+    renderTagTester();
+    renderArchivedHabits();
+  }
 }
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -114,11 +125,14 @@ function selectDay(dateStr) {
 
 document.getElementById("monthDivider").onclick = () => selectDay(toDateStr(new Date()));
 
-let touchStartX = 0, touchStartY = 0;
+// 3 Günlük Şerit Dokunmatik Kaydırma
+let touchStartX = 0;
+let touchStartY = 0;
 threeDayStrip.addEventListener("touchstart", (e) => {
   touchStartX = e.changedTouches[0].clientX;
   touchStartY = e.changedTouches[0].clientY;
 }, { passive: true });
+
 threeDayStrip.addEventListener("touchend", (e) => {
   const dx = e.changedTouches[0].clientX - touchStartX;
   const dy = e.changedTouches[0].clientY - touchStartY;
@@ -127,6 +141,7 @@ threeDayStrip.addEventListener("touchend", (e) => {
   }
 }, { passive: true });
 
+// Profil Seçimi
 function renderProfileButtons() {
   const user = store.getActiveUser();
   profileBar.querySelectorAll(".profile-btn").forEach((btn) => {
@@ -144,6 +159,7 @@ profileBar.querySelectorAll(".profile-btn").forEach((btn) => {
   };
 });
 
+// Renk Paleti
 function buildColorPalette() {
   const customColorInput = document.createElement("input");
   customColorInput.type = "color";
@@ -169,6 +185,7 @@ function buildColorPalette() {
 }
 buildColorPalette();
 
+// Düzenleme Paneli ve Şık / Etiket Ekleme
 toggleManageBtn.onclick = () => {
   manageOpen = !manageOpen;
   managePanel.classList.toggle("open", manageOpen);
@@ -178,12 +195,26 @@ toggleManageBtn.onclick = () => {
   renderExtras();
 };
 
+habitTypeSelect.onchange = () => {
+  numericFields.classList.toggle("open", habitTypeSelect.value === "numeric");
+};
+
 document.getElementById("addHabitBtn").onclick = async () => {
   const nameEl = document.getElementById("newHabitName");
   const name = nameEl.value.trim();
   if (!name) return;
-  await store.addHabit({ name, color: selectedColor });
+
+  const type = habitTypeSelect.value;
+  const unit = document.getElementById("newHabitUnit").value.trim();
+  const target = document.getElementById("newHabitTarget").value;
+  const step = document.getElementById("newHabitStep").value;
+
+  await store.addHabit({ name, color: selectedColor, type, unit, target, step });
+
   nameEl.value = "";
+  document.getElementById("newHabitUnit").value = "";
+  document.getElementById("newHabitTarget").value = "";
+  document.getElementById("newHabitStep").value = "";
 };
 
 document.getElementById("addExtraBtn").onclick = async () => {
@@ -201,6 +232,7 @@ noteInput.addEventListener("input", () => {
   noteTimer = setTimeout(() => flushPendingNote(), 450);
 });
 
+// Aylık Gezinti
 document.getElementById("prevMonthBtn").onclick = () => {
   viewMonthDate.setMonth(viewMonthDate.getMonth() - 1);
   renderMonthly();
@@ -210,11 +242,16 @@ document.getElementById("nextMonthBtn").onclick = () => {
   renderMonthly();
 };
 
+// JSON Yedekleme & Geri Yükleme
 document.getElementById("exportJsonBtn").onclick = async () => {
   await flushPendingNote();
   const backup = {
-    app: "Journey", version: "V0.2.1", user: store.getActiveUser(),
-    exportedAt: new Date().toISOString(), habits: store.getHabits(), logs: store.getLogs()
+    app: "Journey",
+    version: "V0.3",
+    user: store.getActiveUser(),
+    exportedAt: new Date().toISOString(),
+    habits: store.getHabits(),
+    logs: store.getLogs()
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -232,6 +269,7 @@ document.getElementById("importJsonBtn").onclick = () => {
   importJsonInput.value = "";
   importJsonInput.click();
 };
+
 importJsonInput.onchange = async (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -257,6 +295,7 @@ importJsonInput.onchange = async (e) => {
   }
 };
 
+// Ekran Çizim Fonksiyonları
 function renderThreeDays() {
   threeDayStrip.innerHTML = "";
   const today = toDateStr(new Date());
@@ -283,10 +322,16 @@ function renderThreeDays() {
       return `<span class="habit-sq ${done ? "done" : ""}" style="--sq-color: ${col};" title="${habits[id].name}"></span>`;
     }).join("");
 
+    const isPast = dStr < today;
+    const hasAnyActivity = Object.values(dayChecks).some(Boolean)
+      || Boolean(allLogs[dStr]?.note?.trim())
+      || Object.keys(allLogs[dStr]?.extras || {}).length > 0;
+
     card.innerHTML = `
       <div class="day-name">${dayLabel}</div>
       <div class="day-num">${dt.getDate()}</div>
-      <div class="sq-wrap">${sqHtml}</div>
+      ${sqHtml ? `<div class="sq-wrap">${sqHtml}</div>` : ""}
+      ${isPast && !hasAnyActivity ? `<div class="missing-dot" title="Eksik gün">·</div>` : ""}
     `;
     if (!isCenter) card.onclick = () => selectDay(dStr);
     threeDayStrip.appendChild(card);
@@ -298,36 +343,78 @@ function renderHabits() {
   const habits = store.getHabits();
   const allLogs = store.getLogs();
   const keys = store.getOrderedHabitIds();
+
   if (!keys.length) {
     habitList.innerHTML = `<div class="empty-hint">Henüz sabit şık yok. "Düzenle" ile ekleyebilirsin.</div>`;
     return;
   }
-  const dayChecks = (allLogs[selectedDate] && allLogs[selectedDate].checks) || {};
+
+  const dayLog = allLogs[selectedDate] || { checks: {}, values: {} };
   keys.forEach((id) => {
     const h = habits[id];
     const col = h.color || "#34C759";
-    const checked = !!dayChecks[id];
+    const checked = !!(dayLog.checks && dayLog.checks[id]);
+    const val = (dayLog.values && dayLog.values[id]) || 0;
 
     const div = document.createElement("div");
     div.className = "habit-item" + (checked ? " checked" : "");
+
+    let rightHtml = "";
+    if (manageOpen) {
+      rightHtml = `
+        <div class="manage-actions">
+          <button class="mini-act-btn up-btn" title="Yukarı">↑</button>
+          <button class="mini-act-btn down-btn" title="Aşağı">↓</button>
+          <button class="mini-act-btn arch-btn" title="Arşivle">Arşiv</button>
+          <button class="del-btn" title="Sil">✕</button>
+        </div>
+      `;
+    } else if (h.type === "numeric") {
+      const targetStr = h.target ? `/${h.target}` : "";
+      const unitStr = h.unit ? ` ${h.unit}` : "";
+      rightHtml = `
+        <div class="num-controls">
+          <button class="num-btn minus">−</button>
+          <span class="num-val">${val}${targetStr}${unitStr}</span>
+          <button class="num-btn plus">+${h.step || 1}</button>
+        </div>
+      `;
+    } else {
+      rightHtml = `<div class="check-box">${checked ? "✓" : ""}</div>`;
+    }
+
     div.innerHTML = `
       <div class="habit-left">
         <span class="color-badge" style="background: ${col};"></span>
         <span>${h.name}</span>
       </div>
-      ${manageOpen ? `<button class="del-btn" title="Sil">✕</button>` : `<div class="check-box">${checked ? "✓" : ""}</div>`}
+      ${rightHtml}
     `;
 
     if (manageOpen) {
+      div.querySelector(".up-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, -1); };
+      div.querySelector(".down-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, 1); };
+      div.querySelector(".arch-btn").onclick = (e) => { e.stopPropagation(); store.setHabitArchived(id, true); };
       div.querySelector(".del-btn").onclick = async (e) => {
         e.stopPropagation();
         const backupHabit = { ...h };
         await store.removeHabit(id);
         showUndo(`"${backupHabit.name}" silindi`, () => store.restoreHabit(id, backupHabit));
       };
+    } else if (h.type === "numeric") {
+      const step = h.step || 1;
+      div.querySelector(".minus").onclick = (e) => {
+        e.stopPropagation();
+        store.updateNumericValue(selectedDate, id, val - step);
+      };
+      div.querySelector(".plus").onclick = (e) => {
+        e.stopPropagation();
+        store.updateNumericValue(selectedDate, id, val + step);
+      };
     } else {
       div.onclick = () => store.toggleHabitCheck(selectedDate, id, !checked);
     }
+
     habitList.appendChild(div);
   });
 }
@@ -381,7 +468,9 @@ function renderMonthly() {
   const allLogs = store.getLogs();
   const habitKeys = store.getOrderedHabitIds();
 
-  monthlyTitle.innerText = viewMonthDate.toLocaleDateString("tr-TR", { month: "long", year: "numeric" }).toLocaleUpperCase("tr-TR");
+  monthlyTitle.innerText = viewMonthDate
+    .toLocaleDateString("tr-TR", { month: "long", year: "numeric" })
+    .toLocaleUpperCase("tr-TR");
 
   const firstDay = new Date(year, month, 1).getDay();
   const startOffset = firstDay === 0 ? 6 : firstDay - 1;
@@ -441,6 +530,24 @@ function renderTagTester() {
   });
 }
 
+function renderArchivedHabits() {
+  archivedHabitsBox.innerHTML = "";
+  const habits = store.getHabits();
+  const ids = store.getArchivedHabitIds();
+  if (!ids.length) {
+    archivedHabitsBox.innerHTML = `<div class="settings-meta" style="margin:0;">Arşivlenmiş şık yok.</div>`;
+    return;
+  }
+  ids.forEach((id) => {
+    const h = habits[id];
+    const row = document.createElement("div");
+    row.className = "test-day-row";
+    row.innerHTML = `<span>${h.name}</span><span style="opacity:0.85;">Geri Al ↺</span>`;
+    row.onclick = () => store.setHabitArchived(id, false);
+    archivedHabitsBox.appendChild(row);
+  });
+}
+
 function renderAll() {
   renderProfileButtons();
   renderThreeDays();
@@ -448,9 +555,13 @@ function renderAll() {
   renderExtras();
   renderNote();
   if (activeTab === "monthly") renderMonthly();
-  if (activeTab === "settings") renderTagTester();
+  if (activeTab === "settings") {
+    renderTagTester();
+    renderArchivedHabits();
+  }
 }
 
+// Başlatma
 store.init({
   onChange: () => renderAll(),
   onSync: (state, text) => setSyncState(state, text),
