@@ -344,3 +344,18 @@ body {
   opacity: 0.45;
   margin-top: auto;
 }
+/* Faz 4: Daha büyük günlük kareler + kademeli doluluk */
+.habit-sq {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.8px solid var(--sq-color, #FDE091);
+  background: linear-gradient(
+    to top,
+    var(--sq-color, #FDE091) 0%,
+    var(--sq-color, #FDE091) var(--sq-fill, 0%),
+    transparent var(--sq-fill, 0%),
+    transparent 100%
+  );
+}
+
