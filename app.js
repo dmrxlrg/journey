@@ -401,7 +401,7 @@ function renderHabits() {
         await store.removeHabit(id);
         showUndo(`"${backupHabit.name}" silindi`, () => store.restoreHabit(id, backupHabit));
       };
-    } else if (h.type === "numeric") {
+       } else if (h.type === "numeric") {
       const step = h.step || 1;
       div.querySelector(".minus").onclick = (e) => {
         e.stopPropagation();
@@ -411,9 +411,19 @@ function renderHabits() {
         e.stopPropagation();
         store.updateNumericValue(selectedDate, id, val + step);
       };
+      div.querySelector(".num-val").onclick = (e) => {
+        e.stopPropagation();
+        const input = prompt(`${h.name} (${h.unit || "değer"}) için yeni sayı gir:`, String(val));
+        if (input === null) return;
+        const parsed = parseFloat(input.replace(",", ".").trim());
+        if (!Number.isNaN(parsed)) {
+          store.updateNumericValue(selectedDate, id, parsed);
+        }
+      };
     } else {
       div.onclick = () => store.toggleHabitCheck(selectedDate, id, !checked);
     }
+
 
     habitList.appendChild(div);
   });
