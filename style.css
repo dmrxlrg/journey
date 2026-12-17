@@ -11,7 +11,7 @@
   --bg-dark: #540A06;
   --bg-card: #78120C;
   --gold: #FDE091;
-  --gold-card: #E6C265;
+  --gold-card: #F3D38E;
   --cream: #FFF3D1;
   --ink: #4A0906;
   --ink-soft: rgba(74, 9, 6, 0.72);
@@ -119,7 +119,7 @@ body {
   background-size: cover;
   background-position: center 45%;
   mix-blend-mode: multiply;
-  opacity: 0.75;
+  opacity: 0.6;
   pointer-events: none;
 }
 
