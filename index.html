@@ -26,7 +26,7 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 90px);
+      padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 96px);
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
@@ -34,10 +34,10 @@
       margin-inline: auto;
     }
 
-    /* 3. ÜST BAR, SÜRÜM ETİKETİ VE SENKRONİZASYON GÖSTERGESİ */
+    /* 3. ÜST BAR, SÜRÜM ETİKETİ, PROFİL SEÇİCİ VE SENKRONİZASYON */
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 14px;
+      gap: 8px; margin-bottom: 12px;
     }
     .topbar h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
     .brand {
@@ -57,6 +57,21 @@
     }
     .sync-dot.ok span { background: var(--accent); }
     .sync-dot.err span { background: var(--danger); }
+
+    .profile-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 6px; margin-bottom: 12px; gap: 6px;
+    }
+    .profile-btn {
+      flex: 1; height: 34px; border: 1px solid transparent; border-radius: 10px;
+      background: transparent; color: var(--muted);
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .profile-btn.active {
+      background: var(--card-2); color: var(--text); border-color: var(--border);
+    }
 
     /* 4. HAFTA NAVİGASYONU VE 7 GÜNLÜK TAKVİM IZGARASI */
     .week-nav {
@@ -192,7 +207,7 @@
     }
     .del-btn:hover { color: var(--danger); }
 
-    /* 6. FORM ALANLARI, RENK PALETİ, EKSTRA MADDELER VE GÜNLÜK NOT */
+    /* 6. FORM ALANLARI, RENK PALETİ, EKSTRA MADDELER, YEDEK VE UNDO TOAST */
     .add-block {
       display: none;
       margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
@@ -233,16 +248,62 @@
 
     textarea { min-height: 82px; resize: vertical; line-height: 1.45; }
     .empty-hint { font-size: 13px; color: var(--muted); text-align: center; padding: 8px 0; }
+
+    .backup-row {
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .backup-row .text-btn {
+      flex: 1; text-align: center; padding: 10px 12px; font-size: 13px;
+    }
+
+    .undo-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom) + 18px);
+      transform: translateX(-50%) translateY(120px);
+      width: calc(100% - 28px);
+      max-width: 512px;
+      background: #24242D;
+      border: 1px solid #3A3A46;
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 99;
+    }
+    .undo-toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .undo-msg { font-size: 13px; color: var(--text); }
+    .undo-btn {
+      background: var(--accent); color: #000; border: none;
+      border-radius: 9px; padding: 7px 12px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
   </style>
 </head>
 <body>
-  <!-- HTML BÖLÜM 1: ÜST BAŞLIK VE BAĞLANTI DURUMU -->
+  <!-- HTML BÖLÜM 1: ÜST BAŞLIK, SÜRÜM ETİKETİ VE BAĞLANTI DURUMU -->
   <div class="topbar">
     <div class="brand">
       <h1>Journey</h1>
-      <span class="version-badge">V0.0</span>
+      <span class="version-badge">V0.1</span>
     </div>
     <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Bağlanıyor...</div></div>
+  </div>
+
+  <!-- HTML BÖLÜM 1.5: PROFİL SEÇİCİ (DEMİR / GÖKÇE) -->
+  <div class="profile-bar" id="profileBar">
+    <button class="profile-btn" data-user="demir">Demir</button>
+    <button class="profile-btn" data-user="gokce">Gökçe</button>
   </div>
 
   <!-- HTML BÖLÜM 2: HAFTA KONTROLÜ VE 7 GÜNLÜK TAKVİM -->
@@ -296,6 +357,25 @@
     <textarea id="noteInput" placeholder="Bugün nasıl geçti? Kısa notlar..."></textarea>
   </div>
 
+  <!-- HTML BÖLÜM 6: VERİ GÜVENCESİ & JSON YEDEKLEME -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">Veri & Yedek</div>
+      <span id="cacheStatus" style="font-size: 11px; color: var(--muted);">Yerel önbellek aktif</span>
+    </div>
+    <div class="backup-row">
+      <button class="text-btn" id="exportJsonBtn">JSON Yedek İndir</button>
+      <button class="text-btn" id="importJsonBtn">JSON Yedek Yükle</button>
+      <input type="file" id="importJsonInput" accept="application/json,.json" style="display: none;" />
+    </div>
+  </div>
+
+  <!-- GERİ AL (UNDO) ÇUBUĞU -->
+  <div class="undo-toast" id="undoToast">
+    <span class="undo-msg" id="undoMsg">Silindi</span>
+    <button class="undo-btn" id="undoBtn">Geri Al</button>
+  </div>
+
   <script type="module">
     /* JS BÖLÜM 1: FIREBASE BAĞLANTISI VE SABİT AYARLAR */
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -318,6 +398,7 @@
     ];
 
     const DEFAULT_USER = "demir";
+    const ACTIVE_USER_KEY = "journey_v1_2_active_user";
 
     /* JS BÖLÜM 2: YARDIMCI FONKSİYONLAR VE VERİ ŞEMASI NORMALİZASYONU */
     const normalizeUsername = (raw) => {
@@ -374,8 +455,16 @@
       };
     };
 
+    const loadSavedUser = () => {
+      try {
+        return normalizeUsername(localStorage.getItem(ACTIVE_USER_KEY) || DEFAULT_USER);
+      } catch {
+        return DEFAULT_USER;
+      }
+    };
+
     /* JS BÖLÜM 3: UYGULAMA DURUMU (STATE) VE DOM REFERANSLARI */
-    let activeUser = normalizeUsername(DEFAULT_USER);
+    let activeUser = loadSavedUser();
     let selectedDate = toDateStr(new Date());
     let currentWeekStart = getMonday(new Date());
     let selectedColor = PRESET_COLORS[0];
@@ -383,6 +472,10 @@
     let allLogs = {};
     let manageOpen = false;
     let noteTimer = null;
+    let pendingNote = null;
+    let unsubscribeUser = null;
+    let undoTimer = null;
+    let lastUndoAction = null;
 
     const weekGrid = document.getElementById("weekGrid");
     const weekRange = document.getElementById("weekRange");
@@ -396,13 +489,43 @@
     const colorPalette = document.getElementById("colorPalette");
     const managePanel = document.getElementById("managePanel");
     const toggleManageBtn = document.getElementById("toggleManageBtn");
+    const profileBar = document.getElementById("profileBar");
+    const cacheStatus = document.getElementById("cacheStatus");
+    const undoToast = document.getElementById("undoToast");
+    const undoMsg = document.getElementById("undoMsg");
+    const undoBtn = document.getElementById("undoBtn");
 
     function setSyncState(state, text) {
       syncDot.className = "sync-dot " + state;
       syncText.innerText = text;
     }
 
-    /* JS BÖLÜM 4: MERKEZİ VERİ KATMANI (STORE) */
+    function showUndo(message, restoreFn) {
+      clearTimeout(undoTimer);
+      lastUndoAction = restoreFn;
+      undoMsg.innerText = message;
+      undoToast.classList.add("show");
+      undoTimer = setTimeout(() => {
+        undoToast.classList.remove("show");
+        lastUndoAction = null;
+      }, 5000);
+    }
+
+    undoBtn.onclick = async () => {
+      if (!lastUndoAction) return;
+      const fn = lastUndoAction;
+      lastUndoAction = null;
+      clearTimeout(undoTimer);
+      undoToast.classList.remove("show");
+      try {
+        await fn();
+      } catch (err) {
+        console.error("Geri alma hatası:", err);
+        setSyncState("err", "Geri Alınamadı");
+      }
+    };
+
+    /* JS BÖLÜM 4: MERKEZİ VERİ KATMANI (STORE) VE LOCALSTORAGE ÖNBELLEĞİ */
     let db = null;
     try {
       const app = initializeApp(firebaseConfig);
@@ -417,340 +540,24 @@
         const cleanSub = String(subPath).replace(/^\/+|\/+$/g, "");
         return cleanSub ? `users/${activeUser}/${cleanSub}` : `users/${activeUser}`;
       },
-      ref(subPath = "") {
-        if (!db) return null;
-        return ref(db, this.getUserPath(subPath));
+      getCacheKey(user = activeUser) {
+        return `journey_v1_2_${normalizeUsername(user)}`;
       },
-      subscribe(onData, onError) {
-        if (!db) return () => {};
-        const unsubHabits = onValue(this.ref("habits"), (snap) => {
-          const rawMap = snap.val() || {};
-          const nextHabits = {};
-          Object.entries(rawMap).forEach(([id, val], idx) => {
-            nextHabits[id] = normalizeHabit(val, idx);
-          });
-          onData("habits", nextHabits);
-        }, (err) => onError?.("habits", err));
-
-        const unsubLogs = onValue(this.ref("logs"), (snap) => {
-          const rawMap = snap.val() || {};
-          const nextLogs = {};
-          Object.entries(rawMap).forEach(([dateKey, val]) => {
-            nextLogs[dateKey] = normalizeLog(val);
-          });
-          onData("logs", nextLogs);
-        }, (err) => onError?.("logs", err));
-
-        return () => {
-          unsubHabits();
-          unsubLogs();
-        };
-      },
-      async addHabit({ name, color }) {
-        const now = Date.now();
-        const nextOrder = Object.keys(habits).length;
-        const payload = normalizeHabit({
-          name,
-          color,
-          type: "boolean",
-          unit: "",
-          target: null,
-          step: 1,
-          icon: "",
-          order: nextOrder,
-          archived: false,
-          createdAt: now
-        }, nextOrder);
-        await push(this.ref("habits"), payload);
-      },
-      async removeHabit(habitId) {
-        await remove(this.ref(`habits/${habitId}`));
-      },
-      async toggleHabitCheck(dateStr, habitId, nextValue) {
-        const now = Date.now();
-        await set(this.ref(`logs/${dateStr}/checks/${habitId}`), Boolean(nextValue));
-        await set(this.ref(`logs/${dateStr}/updatedAt`), now);
-      },
-      async addExtra(dateStr, text) {
-        const now = Date.now();
-        await push(this.ref(`logs/${dateStr}/extras`), { text, createdAt: now });
-        await set(this.ref(`logs/${dateStr}/updatedAt`), now);
-      },
-      async removeExtra(dateStr, extraId) {
-        const now = Date.now();
-        await remove(this.ref(`logs/${dateStr}/extras/${extraId}`));
-        await set(this.ref(`logs/${dateStr}/updatedAt`), now);
-      },
-      async saveNote(dateStr, value) {
-        const now = Date.now();
-        await set(this.ref(`logs/${dateStr}/note`), value);
-        await set(this.ref(`logs/${dateStr}/updatedAt`), now);
-      }
-    };
-
-    /* JS BÖLÜM 5: KULLANICI ETKİLEŞİMLERİ */
-    function buildColorPalette() {
-      PRESET_COLORS.forEach((hex) => {
-        const sw = document.createElement("div");
-        sw.className = "swatch" + (hex === selectedColor ? " selected" : "");
-        sw.style.background = hex;
-        sw.onclick = () => {
-          selectedColor = hex;
-          customColorInput.value = hex;
-          document.querySelectorAll(".swatch").forEach(el => el.classList.remove("selected"));
-          sw.classList.add("selected");
-        };
-        colorPalette.appendChild(sw);
-      });
-
-      const customColorInput = document.createElement("input");
-      customColorInput.type = "color";
-      customColorInput.value = selectedColor;
-      customColorInput.title = "Özel renk seç";
-      customColorInput.oninput = (e) => {
-        selectedColor = e.target.value;
-        document.querySelectorAll(".swatch").forEach(el => el.classList.remove("selected"));
-      };
-      colorPalette.appendChild(customColorInput);
-    }
-    buildColorPalette();
-
-    function shiftWeek(days) {
-      currentWeekStart.setDate(currentWeekStart.getDate() + days);
-      selectedDate = toDateStr(currentWeekStart);
-      renderAll();
-    }
-
-    document.getElementById("prevWeek").onclick = () => shiftWeek(-7);
-    document.getElementById("nextWeek").onclick = () => shiftWeek(7);
-    document.getElementById("todayBtn").onclick = () => {
-      const now = new Date();
-      selectedDate = toDateStr(now);
-      currentWeekStart = getMonday(now);
-      renderAll();
-    };
-
-    toggleManageBtn.onclick = () => {
-      manageOpen = !manageOpen;
-      managePanel.classList.toggle("open", manageOpen);
-      toggleManageBtn.classList.toggle("active", manageOpen);
-      toggleManageBtn.innerText = manageOpen ? "Tamam" : "Şık Ekle / Düzenle";
-      renderHabits();
-    };
-
-    document.getElementById("addHabitBtn").onclick = async () => {
-      const nameEl = document.getElementById("newHabitName");
-      const name = nameEl.value.trim();
-      if (!name) return;
-      if (!db) {
-        alert("Veritabanı bağlantısı kurulamadı. Konsol (F12) hatasını kontrol et.");
-        return;
-      }
-      try {
-        setSyncState("", "Kaydediliyor...");
-        await store.addHabit({ name, color: selectedColor });
-        nameEl.value = "";
-        setSyncState("ok", "Senkron");
-      } catch (err) {
-        console.error("Şık ekleme hatası:", err);
-        setSyncState("err", "İzin/Ağ Hatası");
-        alert("Kaydedilemedi: " + err.message);
-      }
-    };
-
-    document.getElementById("addExtraBtn").onclick = async () => {
-      const el = document.getElementById("newExtraInput");
-      const text = el.value.trim();
-      if (!text || !db) return;
-      try {
-        await store.addExtra(selectedDate, text);
-        el.value = "";
-      } catch (err) {
-        console.error(err);
-        setSyncState("err", "İzin/Ağ Hatası");
-      }
-    };
-
-    noteInput.addEventListener("input", () => {
-      noteStatus.innerText = "Kaydediliyor...";
-      clearTimeout(noteTimer);
-      const val = noteInput.value;
-      const targetDate = selectedDate;
-      noteTimer = setTimeout(async () => {
-        if (!db) return;
+      saveCache() {
         try {
-          await store.saveNote(targetDate, val);
-          if (selectedDate === targetDate) {
-            noteStatus.innerText = "Kaydedildi";
-          }
+          const payload = {
+            user: activeUser,
+            habits,
+            logs: allLogs,
+            cachedAt: Date.now()
+          };
+          localStorage.setItem(this.getCacheKey(), JSON.stringify(payload));
+          const t = new Date(payload.cachedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+          cacheStatus.innerText = `Yerel yedek: ${t}`;
         } catch (err) {
-          console.error(err);
-          if (selectedDate === targetDate) {
-            noteStatus.innerText = "Hata";
-          }
+          console.warn("localStorage yazma hatası:", err);
+          cacheStatus.innerText = "Yerel önbellek yazılamadı";
         }
-      }, 450);
-    });
-
-    /* JS BÖLÜM 6: EKRAN ÇİZİM FONKSİYONLARI */
-    function getOrderedHabitIds() {
-      return Object.keys(habits)
-        .filter((id) => !habits[id].archived)
-        .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0) || (habits[a].createdAt ?? 0) - (habits[b].createdAt ?? 0));
-    }
-
-    function renderWeek() {
-      weekGrid.innerHTML = "";
-      const today = toDateStr(new Date());
-      const dayNames = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
-      const habitKeys = getOrderedHabitIds();
-
-      const startDt = new Date(currentWeekStart);
-      const endDt = new Date(currentWeekStart);
-      endDt.setDate(endDt.getDate() + 6);
-
-      const fmt = (d) => d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
-      weekRange.innerText = `${fmt(startDt)} – ${fmt(endDt)}`;
-
-      for (let i = 0; i < 7; i++) {
-        const dt = new Date(currentWeekStart);
-        dt.setDate(dt.getDate() + i);
-        const dStr = toDateStr(dt);
-        const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
-
-        const card = document.createElement("div");
-        card.className = "day-card"
-          + (dStr === today ? " is-today" : "")
-          + (dStr === selectedDate ? " active-day" : "");
-
-        const sqHtml = habitKeys.map((id) => {
-          const col = habits[id].color || "#34C759";
-          const done = !!dayChecks[id];
-          return `<span class="habit-sq ${done ? "done" : ""}" style="--sq-color: ${col};" title="${habits[id].name}"></span>`;
-        }).join("");
-
-        card.innerHTML = `
-          <div class="day-name">${dayNames[i]}</div>
-          <div class="day-num">${dt.getDate()}</div>
-          <div class="sq-wrap">${sqHtml}</div>
-        `;
-
-        card.onclick = () => {
-          selectedDate = dStr;
-          renderAll();
-        };
-        weekGrid.appendChild(card);
-      }
-    }
-
-    function renderSelectedBanner() {
-      const dt = parseDateStr(selectedDate);
-      const label = dt.toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
-      const isToday = selectedDate === toDateStr(new Date());
-      selectedBanner.innerHTML = isToday
-        ? `Seçili gün: <strong>Bugün · ${label}</strong>`
-        : `Seçili gün: <strong>${label}</strong>`;
-    }
-
-    function renderHabits() {
-      habitList.innerHTML = "";
-      const keys = getOrderedHabitIds();
-      if (!keys.length) {
-        habitList.innerHTML = `<div class="empty-hint">Henüz sabit şık yok. Sağ üstteki "Şık Ekle / Düzenle" butonuyla ekleyebilirsin.</div>`;
-        return;
-      }
-      const dayChecks = (allLogs[selectedDate] && allLogs[selectedDate].checks) || {};
-      keys.forEach((id) => {
-        const h = habits[id];
-        const col = h.color || "#34C759";
-        const checked = !!dayChecks[id];
-
-        const div = document.createElement("div");
-        div.className = "habit-item" + (checked ? " checked" : "");
-        div.style.setProperty("--item-color", col);
-        if (checked) {
-          div.style.borderColor = col;
-          div.style.background = `${col}22`;
-        }
-
-        div.innerHTML = `
-          <div class="habit-left">
-            <span class="color-badge" style="background: ${col};"></span>
-            <span>${h.name}</span>
-          </div>
-          ${manageOpen
-            ? `<button class="del-btn" title="Sil">✕</button>`
-            : `<div class="check-box">${checked ? "✓" : ""}</div>`
-          }
-        `;
-
-        if (manageOpen) {
-          div.querySelector(".del-btn").onclick = async (e) => {
-            e.stopPropagation();
-            if (confirm(`"${h.name}" şıkkını silmek istiyor musun?`)) {
-              await store.removeHabit(id);
-            }
-          };
-        } else {
-          div.onclick = async () => {
-            if (!db) return;
-            await store.toggleHabitCheck(selectedDate, id, !checked);
-          };
-        }
-        habitList.appendChild(div);
-      });
-    }
-
-    function renderExtras() {
-      extraList.innerHTML = "";
-      const extras = (allLogs[selectedDate] && allLogs[selectedDate].extras) || {};
-      const keys = Object.keys(extras);
-      if (!keys.length) {
-        extraList.innerHTML = `<div class="empty-hint">Bu güne özel ekstra kayıt yok.</div>`;
-        return;
-      }
-      keys.forEach((id) => {
-        const div = document.createElement("div");
-        div.className = "extra-item";
-        div.innerHTML = `<span>• ${extras[id].text}</span><button class="del-btn">✕</button>`;
-        div.querySelector(".del-btn").onclick = async () => {
-          if (!db) return;
-          await store.removeExtra(selectedDate, id);
-        };
-        extraList.appendChild(div);
-      });
-    }
-
-    function renderNote() {
-      const saved = (allLogs[selectedDate] && allLogs[selectedDate].note) || "";
-      if (document.activeElement !== noteInput) {
-        noteInput.value = saved;
-      }
-      noteStatus.innerText = "";
-    }
-
-    function renderAll() {
-      renderWeek();
-      renderSelectedBanner();
-      renderHabits();
-      renderExtras();
-      renderNote();
-    }
-
-    /* JS BÖLÜM 7: BAŞLATMA VE CANLI VERİ ABONELİĞİ */
-    renderAll();
-
-    if (db) {
-      store.subscribe((channel, data) => {
-        if (channel === "habits") habits = data;
-        if (channel === "logs") allLogs = data;
-        setSyncState("ok", "Senkron");
-        renderAll();
-      }, (channel, err) => {
-        console.error(`${channel} onValue hatası:`, err);
-        setSyncState("err", "Bağlantı Hatası");
-      });
-    }
-  </script>
-</body>
-</html>
+      },
+      loadCache() {
+        try
