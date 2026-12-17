@@ -242,6 +242,16 @@ export const store = {
       .filter((id) => !habits[id].archived)
       .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0) || (habits[a].createdAt ?? 0) - (habits[b].createdAt ?? 0));
   },
+  getArchivedHabitIds() {
+    return Object.keys(habits)
+      .filter((id) => habits[id].archived)
+      .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0));
+  },
+  getArchivedHabitIds() {
+    return Object.keys(habits)
+      .filter((id) => habits[id].archived)
+      .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0));
+  },
 
   getAllTagStats() {
     const map = new Map();
@@ -266,12 +276,20 @@ export const store = {
     return found ? found.dates : [];
   },
 
-  async addHabit({ name, color }) {
+   async addHabit({ name, color, type = "boolean", unit = "", target = null, step = 1 }) {
     const now = Date.now();
     const nextOrder = Object.keys(habits).length;
     const payload = normalizeHabit({
-      name, color, type: "boolean", unit: "", target: null,
-      step: 1, icon: "", order: nextOrder, archived: false, createdAt: now
+      name,
+      color,
+      type: type === "numeric" ? "numeric" : "boolean",
+      unit: String(unit || "").trim(),
+      target: target !== null && target !== "" && !Number.isNaN(Number(target)) ? Number(target) : null,
+      step: step && Number(step) > 0 ? Number(step) : 1,
+      icon: "",
+      order: nextOrder,
+      archived: false,
+      createdAt: now
     }, nextOrder);
     const newId = db && fb ? fb.push(this.ref("habits")).key : makeLocalId();
     habits[newId] = payload;
@@ -279,6 +297,51 @@ export const store = {
     callbacks.onChange();
     if (db && fb) await fb.set(this.ref(`habits/${newId}`), payload);
   },
+
+  async updateNumericValue(dateStr, habitId, nextVal) {
+    const h = habits[habitId];
+    if (!h) return;
+    const cleanVal = Math.max(0, Math.round(Number(nextVal || 0) * 100) / 100);
+    const isDone = h.target ? cleanVal >= h.target : cleanVal > 0;
+    const now = Date.now();
+    const log = this.ensureLocalLog(dateStr);
+    log.values[habitId] = cleanVal;
+    log.checks[habitId] = isDone;
+    log.updatedAt = now;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref(`logs/${dateStr}/values/${habitId}`), cleanVal);
+      await fb.set(this.ref(`logs/${dateStr}/checks/${habitId}`), isDone);
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async moveHabit(habitId, direction) {
+    const ids = this.getOrderedHabitIds();
+    const idx = ids.indexOf(habitId);
+    const swapIdx = idx + direction;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= ids.length) return;
+    const otherId = ids[swapIdx];
+    const tmp = habits[habitId].order ?? idx;
+    habits[habitId].order = habits[otherId].order ?? swapIdx;
+    habits[otherId].order = tmp;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref(`habits/${habitId}/order`), habits[habitId].order);
+      await fb.set(this.ref(`habits/${otherId}/order`), habits[otherId].order);
+    }
+  },
+
+  async setHabitArchived(habitId, archived) {
+    if (!habits[habitId]) return;
+    habits[habitId].archived = Boolean(archived);
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) await fb.set(this.ref(`habits/${habitId}/archived`), Boolean(archived));
+  },
+
 
   async restoreHabit(habitId, payload) {
     habits[habitId] = normalizeHabit(payload);
