@@ -112,15 +112,18 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); overflow: hidden;
 }
 .main-gold-card::before {
+  .main-gold-card::before {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("./arkaplan2.png");
+  background-image: url("./arkaplan2.jpg");
   background-size: cover;
   background-position: center 45%;
-  mix-blend-mode: multiply;
-  opacity: 0.6;
+  mix-blend-mode: normal;
+  opacity: 0.35;
   pointer-events: none;
+}
+
 }
 
 
