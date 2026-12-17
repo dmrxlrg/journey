@@ -19,7 +19,7 @@
   <div class="ios-top-cover"></div>
 
   <div class="micro-bar">
-    <span class="version-badge">V0.3</span>
+    <span class="version-badge">V0.4</span>
     <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Başlatılıyor...</div></div>
   </div>
 
@@ -90,17 +90,39 @@
   </div>
 
   <!-- SEKME 2: AYLIK -->
+   <!-- SEKME 2: AYLIK -->
   <div class="tab-view" id="viewMonthly">
+    <div class="sub-tab-bar" id="monthlySubTabs">
+      <button class="sub-tab-btn active" data-mode="general">GENEL</button>
+      <button class="sub-tab-btn" data-mode="detail">DETAYLI GÖRÜNÜM</button>
+    </div>
+
     <div class="month-nav">
       <button class="nav-circle" id="prevMonthBtn">‹</button>
       <div class="month-title-box" id="monthlyTitle">ARALIK 2026</div>
       <button class="nav-circle" id="nextMonthBtn">›</button>
     </div>
+
     <div class="cal-weekdays">
       <div>PZT</div><div>SAL</div><div>ÇAR</div><div>PER</div><div>CUM</div><div>CMT</div><div>PAZ</div>
     </div>
     <div class="cal-grid" id="monthGrid"></div>
+
+    <!-- DETAYLI GÖRÜNÜM PANELİ -->
+    <div class="detail-panel" id="detailPanel" style="display: none;">
+      <div class="detail-picker" id="detailPickerList"></div>
+      <div class="detail-summary" id="detailSummary"></div>
+
+      <div class="settings-card chart-card" id="detailChartCard" style="display: none;">
+        <div class="chart-head">
+          <div class="settings-title" id="detailChartTitle" style="margin: 0;">GRAFİK</div>
+          <div class="chart-stats" id="detailChartStats"></div>
+        </div>
+        <div class="chart-wrap" id="detailLineChart"></div>
+      </div>
+    </div>
   </div>
+
 
   <!-- SEKME 3: AYARLAR -->
   <div class="tab-view" id="viewSettings">
@@ -131,7 +153,7 @@
     <div class="settings-card">
       <div class="settings-title">Uygulama Bilgisi</div>
       <div class="settings-meta">
-        Sürüm: <strong>V0.3</strong><br />
+        Sürüm: <strong>V0.4</strong><br />
         Aktif Profil: <strong id="settingsUserLabel">demir</strong><br />
         İpucu: Günlük ekranda ay adına dokunarak anında bugüne dönebilirsin.
       </div>
