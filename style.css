@@ -119,9 +119,10 @@ body {
   background-size: cover;
   background-position: center 45%;
   mix-blend-mode: multiply;
-  opacity: 0.16;
+  opacity: 0.35;
   pointer-events: none;
 }
+
 
 .gold-card-inner { position: relative; z-index: 1; }
 
@@ -470,9 +471,5 @@ body {
   display: block;
 }
 
-/* arka plan deneme */
-.main-gold-card {
-  background-image: url("./arkaplan.png") !important;
-  background-size: cover !important;
-  background-position: center !important;
-}
+
+
