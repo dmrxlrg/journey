@@ -115,7 +115,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("./arkaplan22.png");
+  background-image: url("./arkaplan2.png");
   background-size: cover;
   background-position: center 45%;
   mix-blend-mode: multiply;
