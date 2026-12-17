@@ -4,6 +4,8 @@ import {
 } from "./store.js";
 
 let activeTab = "daily";
+let monthlyMode = "general"; // "general" | "detail"
+let selectedDetailKey = null; // "habit:<id>" | "tag:<tagKey>"
 let selectedDate = toDateStr(new Date());
 let viewMonthDate = parseDateStr(selectedDate);
 viewMonthDate.setDate(1);
@@ -33,6 +35,14 @@ const cacheStatus = document.getElementById("cacheStatus");
 const settingsUserLabel = document.getElementById("settingsUserLabel");
 const monthlyTitle = document.getElementById("monthlyTitle");
 const monthGrid = document.getElementById("monthGrid");
+const monthlySubTabs = document.getElementById("monthlySubTabs");
+const detailPanel = document.getElementById("detailPanel");
+const detailPickerList = document.getElementById("detailPickerList");
+const detailSummary = document.getElementById("detailSummary");
+const detailChartCard = document.getElementById("detailChartCard");
+const detailChartTitle = document.getElementById("detailChartTitle");
+const detailChartStats = document.getElementById("detailChartStats");
+const detailLineChart = document.getElementById("detailLineChart");
 const testTagList = document.getElementById("testTagList");
 const testDaysBox = document.getElementById("testDaysBox");
 const undoToast = document.getElementById("undoToast");
@@ -41,6 +51,25 @@ const undoBtn = document.getElementById("undoBtn");
 const habitTypeSelect = document.getElementById("habitTypeSelect");
 const numericFields = document.getElementById("numericFields");
 const archivedHabitsBox = document.getElementById("archivedHabitsBox");
+
+// Renk Yardımcıları (Isı Haritası için)
+function hexToRgb(hex) {
+  const clean = String(hex || "#FDE091").replace("#", "");
+  const full = clean.length === 3
+    ? clean.split("").map((c) => c + c).join("")
+    : clean.padEnd(6, "0").slice(0, 6);
+  const num = parseInt(full, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function isLightColor({ r, g, b }) {
+  return (r * 299 + g * 587 + b * 114) / 1000 > 155;
+}
+
+function formatNum(n) {
+  const rounded = Math.round(Number(n || 0) * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(".", ",");
+}
 
 function setSyncState(state, text) {
   syncDot.className = "sync-dot " + state;
@@ -115,6 +144,16 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
+monthlySubTabs.querySelectorAll(".sub-tab-btn").forEach((btn) => {
+  btn.onclick = () => {
+    monthlyMode = btn.dataset.mode;
+    monthlySubTabs.querySelectorAll(".sub-tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === monthlyMode);
+    });
+    renderMonthly();
+  };
+});
+
 function selectDay(dateStr) {
   flushPendingNote();
   selectedDate = dateStr;
@@ -154,6 +193,7 @@ profileBar.querySelectorAll(".profile-btn").forEach((btn) => {
   btn.onclick = async () => {
     await flushPendingNote();
     selectedTestTagKey = null;
+    selectedDetailKey = null;
     store.setActiveUser(btn.dataset.user);
     renderProfileButtons();
   };
@@ -247,7 +287,7 @@ document.getElementById("exportJsonBtn").onclick = async () => {
   await flushPendingNote();
   const backup = {
     app: "Journey",
-    version: "V0.3",
+    version: "V0.4",
     user: store.getActiveUser(),
     exportedAt: new Date().toISOString(),
     habits: store.getHabits(),
@@ -311,12 +351,12 @@ function renderThreeDays() {
     const dt = parseDateStr(dStr);
     const isCenter = offset === 0;
     const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
+    const dayValues = (allLogs[dStr] && allLogs[dStr].values) || {};
 
     const dayLabel = dt.toLocaleDateString("tr-TR", { weekday: isCenter ? "long" : "short" }).toLocaleUpperCase("tr-TR");
     const card = document.createElement("div");
     card.className = "day-card" + (isCenter ? " center-day" : "") + (dStr === today ? " is-today" : "");
 
-        const dayValues = (allLogs[dStr] && allLogs[dStr].values) || {};
     const sqHtml = habitKeys.map((id) => {
       const h = habits[id];
       const col = h.color || "#FDE091";
@@ -335,9 +375,9 @@ function renderThreeDays() {
       return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
     }).join("");
 
-
     const isPast = dStr < today;
     const hasAnyActivity = Object.values(dayChecks).some(Boolean)
+      || Object.values(dayValues).some((v) => Number(v) > 0)
       || Boolean(allLogs[dStr]?.note?.trim())
       || Object.keys(allLogs[dStr]?.extras || {}).length > 0;
 
@@ -415,7 +455,7 @@ function renderHabits() {
         await store.removeHabit(id);
         showUndo(`"${backupHabit.name}" silindi`, () => store.restoreHabit(id, backupHabit));
       };
-       } else if (h.type === "numeric") {
+    } else if (h.type === "numeric") {
       const step = h.step || 1;
       div.querySelector(".minus").onclick = (e) => {
         e.stopPropagation();
@@ -437,7 +477,6 @@ function renderHabits() {
     } else {
       div.onclick = () => store.toggleHabitCheck(selectedDate, id, !checked);
     }
-
 
     habitList.appendChild(div);
   });
@@ -483,6 +522,34 @@ function renderNote() {
   if (!pendingNote) noteStatus.innerText = "";
 }
 
+// AYLIK GÖRÜNÜM & DETAYLI ISI HARİTASI + ÇİZGİ GRAFİĞİ
+function getDetailItems() {
+  const habits = store.getHabits();
+  const items = store.getOrderedHabitIds().map((id) => ({
+    key: `habit:${id}`,
+    kind: "habit",
+    id,
+    label: habits[id].name,
+    type: habits[id].type,
+    unit: habits[id].unit || "",
+    color: habits[id].color || "#FDE091"
+  }));
+
+  store.getAllTagStats().forEach((tag) => {
+    items.push({
+      key: `tag:${tag.tagKey}`,
+      kind: "tag",
+      tagKey: tag.tagKey,
+      label: `#${tag.label}`,
+      type: "boolean",
+      unit: "",
+      color: "#E6C265"
+    });
+  });
+
+  return items;
+}
+
 function renderMonthly() {
   monthGrid.innerHTML = "";
   const year = viewMonthDate.getFullYear();
@@ -500,26 +567,202 @@ function renderMonthly() {
   const startOffset = firstDay === 0 ? 6 : firstDay - 1;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
+  // Detaylı görünüm seçimi hazırla
+  let selectedItem = null;
+  let monthValues = [];
+  let maxMonthVal = 0;
+
+  if (monthlyMode === "detail") {
+    detailPanel.style.display = "block";
+    const items = getDetailItems();
+    if (!items.length) {
+      detailPickerList.innerHTML = `<div class="settings-meta" style="margin:0;">Henüz şık veya etiket yok.</div>`;
+      detailSummary.innerText = "";
+      detailChartCard.style.display = "none";
+    } else {
+      if (!selectedDetailKey || !items.some((it) => it.key === selectedDetailKey)) {
+        selectedDetailKey = items[0].key;
+      }
+      selectedItem = items.find((it) => it.key === selectedDetailKey);
+
+      detailPickerList.innerHTML = "";
+      items.forEach((it) => {
+        const pill = document.createElement("button");
+        pill.className = "detail-pill" + (it.key === selectedDetailKey ? " active" : "");
+        pill.innerHTML = `<span class="detail-pill-dot" style="background:${it.color};"></span><span>${it.label}</span>`;
+        pill.onclick = () => {
+          selectedDetailKey = it.key;
+          renderMonthly();
+        };
+        detailPickerList.appendChild(pill);
+      });
+
+      // Sayısal ise o ayın tüm gün değerlerini ve maks değerini hesapla (hedeften bağımsız)
+      if (selectedItem.type === "numeric") {
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const v = Number(allLogs[dStr]?.values?.[selectedItem.id] || 0);
+          monthValues.push({ day, dStr, val: v });
+          if (v > maxMonthVal) maxMonthVal = v;
+        }
+      }
+    }
+  } else {
+    detailPanel.style.display = "none";
+  }
+
   for (let i = 0; i < startOffset; i++) {
     const empty = document.createElement("div");
     empty.className = "cal-cell empty";
     monthGrid.appendChild(empty);
   }
 
+  let doneCount = 0;
+  const tagDaysSet = selectedItem?.kind === "tag"
+    ? new Set(store.getDaysByTag(selectedItem.tagKey))
+    : null;
+
   for (let day = 1; day <= daysInMonth; day++) {
     const dStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
-    const doneDots = habitKeys
-      .filter((id) => !!dayChecks[id])
-      .map((id) => `<span class="cal-dot" style="--dot-color: ${habits[id].color || "#FDE091"};"></span>`)
-      .join("");
-
     const cell = document.createElement("div");
-    cell.className = "cal-cell" + (dStr === today ? " is-today" : "") + (dStr === selectedDate ? " is-selected" : "");
-    cell.innerHTML = `<div class="cal-num">${day}</div><div class="cal-dots">${doneDots}</div>`;
+    cell.className = "cal-cell" + (dStr === today ? " is-today" : "");
+
+    if (monthlyMode === "detail" && selectedItem) {
+      cell.classList.add("heat-cell");
+      const rawColor = selectedItem.color.toLowerCase() === "#6d0e09" ? "#FDE091" : selectedItem.color;
+      const rgb = hexToRgb(rawColor);
+
+      if (selectedItem.type === "numeric") {
+        const val = monthValues[day - 1]?.val || 0;
+        if (val > 0 && maxMonthVal > 0) {
+          doneCount++;
+          const ratio = val / maxMonthVal;
+          const alpha = 0.22 + ratio * 0.76;
+          cell.style.background = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(2)})`;
+          cell.style.borderColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(1, alpha + 0.15).toFixed(2)})`;
+          cell.style.color = alpha > 0.55 && isLightColor(rgb) ? "var(--ink)" : "var(--cream)";
+        }
+        cell.innerHTML = `
+          <div class="cal-num" style="margin-bottom:${val > 0 ? "2px" : "0"};">${day}</div>
+          ${val > 0 ? `<div class="cal-val">${formatNum(val)}</div>` : ""}
+        `;
+      } else {
+        const isDone = selectedItem.kind === "tag"
+          ? tagDaysSet.has(dStr)
+          : Boolean(allLogs[dStr]?.checks?.[selectedItem.id]);
+        if (isDone) {
+          doneCount++;
+          cell.style.background = rawColor;
+          cell.style.borderColor = rawColor;
+          cell.style.color = isLightColor(rgb) ? "var(--ink)" : "var(--cream)";
+        }
+        cell.innerHTML = `<div class="cal-num" style="margin:0;">${day}</div>`;
+      }
+    } else {
+      if (dStr === selectedDate) cell.classList.add("is-selected");
+      const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
+      const doneDots = habitKeys
+        .filter((id) => !!dayChecks[id])
+        .map((id) => `<span class="cal-dot" style="--dot-color: ${habits[id].color || "#FDE091"};"></span>`)
+        .join("");
+      cell.innerHTML = `<div class="cal-num">${day}</div><div class="cal-dots">${doneDots}</div>`;
+    }
+
     cell.onclick = () => { selectDay(dStr); switchTab("daily"); };
     monthGrid.appendChild(cell);
   }
+
+  // Detaylı görünüm özet & çizgi grafiği
+  if (monthlyMode === "detail" && selectedItem) {
+    if (selectedItem.type === "numeric") {
+      const total = monthValues.reduce((s, p) => s + p.val, 0);
+      const unitTxt = selectedItem.unit ? ` ${selectedItem.unit}` : "";
+      detailSummary.innerText = `Bu ay ${doneCount} günde kayıt var • Toplam: ${formatNum(total)}${unitTxt} • En yüksek: ${formatNum(maxMonthVal)}${unitTxt}`;
+      detailChartCard.style.display = "block";
+      detailChartTitle.innerText = `${selectedItem.label.toLocaleUpperCase("tr-TR")} GRAFİĞİ`;
+      detailChartStats.innerText = `Maks: ${formatNum(maxMonthVal)}${unitTxt}`;
+      renderLineChart(monthValues, maxMonthVal, selectedItem.color);
+    } else {
+      detailSummary.innerText = `Bu ay: ${doneCount} / ${daysInMonth} gün`;
+      detailChartCard.style.display = "none";
+    }
+  }
+}
+
+function renderLineChart(points, maxVal, color) {
+  const daysCount = points.length;
+  const W = 340;
+  const H = 176;
+  const padL = 40;
+  const padR = 12;
+  const padT = 14;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const yMax = maxVal > 0 ? maxVal : 1;
+  const lineCol = color.toLowerCase() === "#6d0e09" ? "#FDE091" : color;
+
+  const coords = points.map((p, i) => {
+    const x = padL + (daysCount > 1 ? (i / (daysCount - 1)) * plotW : 0);
+    const y = padT + plotH - (p.val / yMax) * plotH;
+    return { ...p, x, y };
+  });
+
+  // Y ekseni çizgileri ve sayıları
+  const ySteps = 3;
+  let gridHtml = "";
+  for (let i = 0; i <= ySteps; i++) {
+    const ratio = i / ySteps;
+    const val = yMax * ratio;
+    const y = padT + plotH - ratio * plotH;
+    gridHtml += `
+      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+            stroke="rgba(253,224,145,0.16)" stroke-dasharray="${i === 0 ? "0" : "3,3"}" stroke-width="1" />
+      <text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+            fill="rgba(253,224,145,0.75)" font-size="9.5" font-family="Montserrat, sans-serif">${formatNum(val)}</text>
+    `;
+  }
+
+  // X ekseni gün etiketleri (1, 5, 10, 15, 20, 25, son gün)
+  const xTicks = [1, 5, 10, 15, 20, 25, daysCount].filter((d, idx, arr) => d <= daysCount && arr.indexOf(d) === idx);
+  let xLabelsHtml = "";
+  xTicks.forEach((d) => {
+    const pt = coords[d - 1];
+    if (!pt) return;
+    xLabelsHtml += `
+      <text x="${pt.x.toFixed(1)}" y="${H - 7}" text-anchor="middle"
+            fill="rgba(253,224,145,0.75)" font-size="9.5" font-family="Montserrat, sans-serif">${d}</text>
+    `;
+  });
+
+  const linePoints = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const areaPoints = `${padL},${padT + plotH} ${linePoints} ${(padL + plotW).toFixed(1)},${padT + plotH}`;
+
+  const dotsHtml = coords
+    .filter((c) => c.val > 0)
+    .map((c) => `
+      <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2"
+              fill="${lineCol}" stroke="#540A06" stroke-width="1.4">
+        <title>${c.day}. gün: ${formatNum(c.val)}</title>
+      </circle>
+    `).join("");
+
+  detailLineChart.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${lineCol}" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="${lineCol}" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      ${gridHtml}
+      ${xLabelsHtml}
+      <polygon points="${areaPoints}" fill="url(#chartGrad)" />
+      <polyline points="${linePoints}" fill="none" stroke="${lineCol}" stroke-width="2.3"
+                stroke-linecap="round" stroke-linejoin="round" />
+      ${dotsHtml}
+    </svg>
+  `;
 }
 
 function renderTagTester() {
