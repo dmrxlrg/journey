@@ -111,11 +111,18 @@ body {
   border-radius: 20px; padding: 16px; margin-bottom: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); overflow: hidden;
 }
-.main-gold-card.habits-card::before {
-  content: ""; position: absolute; inset: 0;
-  background-image: url("./journey-bg.png"); background-size: cover; background-position: center;
-  opacity: 0.22; pointer-events: none;
+.main-gold-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("./arkaplan.jpg");
+  background-size: cover;
+  background-position: center 45%;
+  mix-blend-mode: multiply;
+  opacity: 0.16;
+  pointer-events: none;
 }
+
 .gold-card-inner { position: relative; z-index: 1; }
 
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
