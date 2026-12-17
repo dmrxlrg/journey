@@ -118,9 +118,11 @@ body {
   background-image: url("./arkaplan2.png");
   background-size: cover;
   background-position: center 45%;
-  mix-blend-mode: normal;
-  opacity: 0.35;
+  mix-blend-mode: multiply;
+  opacity: 0.14;
   pointer-events: none;
+}
+
 }
 
 }
