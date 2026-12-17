@@ -322,17 +322,22 @@ export const store = {
     const idx = ids.indexOf(habitId);
     const swapIdx = idx + direction;
     if (idx < 0 || swapIdx < 0 || swapIdx >= ids.length) return;
-    const otherId = ids[swapIdx];
-    const tmp = habits[habitId].order ?? idx;
-    habits[habitId].order = habits[otherId].order ?? swapIdx;
-    habits[otherId].order = tmp;
+
+    [ids[idx], ids[swapIdx]] = [ids[swapIdx], ids[idx]];
+    ids.forEach((id, i) => {
+      habits[id].order = i;
+    });
+
     this.saveCache();
     callbacks.onChange();
+
     if (db && fb) {
-      await fb.set(this.ref(`habits/${habitId}/order`), habits[habitId].order);
-      await fb.set(this.ref(`habits/${otherId}/order`), habits[otherId].order);
+      await Promise.all(
+        ids.map((id, i) => fb.set(this.ref(`habits/${id}/order`), i))
+      );
     }
   },
+
 
   async setHabitArchived(habitId, archived) {
     if (!habits[habitId]) return;
