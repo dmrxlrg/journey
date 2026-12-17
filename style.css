@@ -358,4 +358,108 @@ body {
     transparent 100%
   );
 }
+/* Faz 4: Aylık Detaylı Görünüm, Isı Haritası & Çizgi Grafiği */
+.sub-tab-bar {
+  display: flex;
+  background: var(--bg-dark);
+  border: 1.2px solid var(--gold-faint);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.sub-tab-btn {
+  flex: 1;
+  height: 32px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gold-soft);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.sub-tab-btn.active {
+  background: var(--gold-card);
+  color: var(--ink);
+}
+
+.cal-cell.heat-cell {
+  justify-content: center;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.cal-val {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.92;
+  line-height: 1.1;
+}
+
+.detail-panel {
+  margin-top: 14px;
+}
+.detail-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.detail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--gold-faint);
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.detail-pill.active {
+  background: var(--gold-card);
+  color: var(--ink);
+  border-color: var(--gold);
+}
+.detail-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.detail-summary {
+  font-size: 12px;
+  color: var(--gold-soft);
+  margin-bottom: 12px;
+  padding-left: 2px;
+}
+
+.chart-card {
+  padding: 14px 12px 10px;
+}
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.chart-stats {
+  font-size: 11px;
+  color: var(--gold-soft);
+  font-weight: 600;
+}
+.chart-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.chart-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
 
