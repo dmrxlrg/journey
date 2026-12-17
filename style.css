@@ -119,7 +119,7 @@ body {
   background-size: cover;
   background-position: center 45%;
   mix-blend-mode: multiply;
-  opacity: 0.35;
+  opacity: 0.0;
   pointer-events: none;
 }
 
