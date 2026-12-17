@@ -124,7 +124,7 @@ body {
 }
 
 
-.gold-card-inner { position: relative; z-index: 1; }
+.gold-card-inner { position: relative; z-index: 0; }
 
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .section-title {
