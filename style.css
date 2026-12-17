@@ -470,3 +470,9 @@ body {
   display: block;
 }
 
+/* arka plan deneme */
+.main-gold-card {
+  background-image: url("./arkaplan.png") !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
