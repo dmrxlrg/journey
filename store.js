@@ -1,0 +1,378 @@
+const firebaseConfig = {
+  apiKey: "AIzaSyDQaPmma7Em8VaqUPwd-MDSeNfN8LnOOLk",
+  authDomain: "journey-v1-2.firebaseapp.com",
+  databaseURL: "https://journey-v1-2-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "journey-v1-2",
+  storageBucket: "journey-v1-2.firebasestorage.app",
+  messagingSenderId: "998919702910",
+  appId: "1:998919702910:web:7762e650a4fe667bf88b2f",
+  measurementId: "G-XS1368F2M5"
+};
+
+export const PRESET_COLORS = [
+  "#34C759", "#0A84FF", "#FF9F0A", "#BF5AF2",
+  "#FF375F", "#FFD60A", "#64D2FF", "#6D0E09"
+];
+
+const DEFAULT_USER = "demir";
+const ACTIVE_USER_KEY = "journey_v1_2_active_user";
+
+export const normalizeUsername = (raw) => {
+  const cleaned = String(raw || DEFAULT_USER).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return cleaned || DEFAULT_USER;
+};
+
+export const normalizeTagKey = (raw) => {
+  const trMap = { "ç": "c", "ğ": "g", "ı": "i", "İ": "i", "ö": "o", "ş": "s", "ü": "u" };
+  return String(raw || "")
+    .trim()
+    .replace(/[çğıİöşü]/g, (ch) => trMap[ch] || ch)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+};
+
+export const toDateStr = (dt) => {
+  const d = new Date(dt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export const parseDateStr = (str) => {
+  const [y, m, d] = String(str).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
+export const addDays = (str, delta) => {
+  const d = parseDateStr(str);
+  d.setDate(d.getDate() + delta);
+  return toDateStr(d);
+};
+
+export const normalizeHabit = (raw, index = 0) => {
+  const item = raw && typeof raw === "object" ? raw : {};
+  return {
+    name: String(item.name || "").trim(),
+    color: item.color || PRESET_COLORS[0],
+    type: item.type === "numeric" ? "numeric" : "boolean",
+    unit: typeof item.unit === "string" ? item.unit : "",
+    target: typeof item.target === "number" ? item.target : null,
+    step: typeof item.step === "number" && item.step > 0 ? item.step : 1,
+    icon: typeof item.icon === "string" ? item.icon : "",
+    order: typeof item.order === "number" ? item.order : index,
+    archived: Boolean(item.archived),
+    createdAt: typeof item.createdAt === "number" ? item.createdAt : 0
+  };
+};
+
+export const normalizeExtra = (raw) => {
+  const item = raw && typeof raw === "object" ? raw : { text: String(raw || "") };
+  const text = String(item.text || "").trim();
+  return {
+    text,
+    tagKey: item.tagKey || normalizeTagKey(text),
+    createdAt: typeof item.createdAt === "number" ? item.createdAt : 0
+  };
+};
+
+export const normalizeLog = (raw) => {
+  const item = raw && typeof raw === "object" ? raw : {};
+  const normExtras = {};
+  if (item.extras && typeof item.extras === "object") {
+    Object.entries(item.extras).forEach(([id, val]) => {
+      const ex = normalizeExtra(val);
+      if (ex.text) normExtras[id] = ex;
+    });
+  }
+  return {
+    checks: item.checks && typeof item.checks === "object" ? item.checks : {},
+    values: item.values && typeof item.values === "object" ? item.values : {},
+    extras: normExtras,
+    note: typeof item.note === "string" ? item.note : "",
+    updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : 0
+  };
+};
+
+const makeLocalId = () => `loc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+let activeUser = (() => {
+  try { return normalizeUsername(localStorage.getItem(ACTIVE_USER_KEY) || DEFAULT_USER); }
+  catch { return DEFAULT_USER; }
+})();
+
+let habits = {};
+let allLogs = {};
+let db = null;
+let fb = null;
+let unsubscribeUser = null;
+let callbacks = { onChange: () => {}, onSync: () => {}, onCache: () => {} };
+
+export const store = {
+  getActiveUser: () => activeUser,
+  getHabits: () => habits,
+  getLogs: () => allLogs,
+  isOnlineDb: () => Boolean(db && fb),
+
+  init(cbs) {
+    callbacks = { ...callbacks, ...cbs };
+    this.connectActiveUser();
+    this.initFirebase();
+  },
+
+  async initFirebase() {
+    callbacks.onSync("", "Bağlanıyor...");
+    try {
+      const [{ initializeApp }, dbMod] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js")
+      ]);
+      const app = initializeApp(firebaseConfig);
+      db = dbMod.getDatabase(app);
+      fb = dbMod;
+      this.connectActiveUser();
+    } catch (err) {
+      console.error("Firebase yükleme hatası:", err);
+      callbacks.onSync("err", "Çevrimdışı (Yerel)");
+    }
+  },
+
+  setActiveUser(nextUser) {
+    const clean = normalizeUsername(nextUser);
+    if (clean === activeUser) return;
+    activeUser = clean;
+    try { localStorage.setItem(ACTIVE_USER_KEY, activeUser); } catch {}
+    this.connectActiveUser();
+  },
+
+  getUserPath(subPath = "") {
+    const cleanSub = String(subPath).replace(/^\/+|\/+$/g, "");
+    return cleanSub ? `users/${activeUser}/${cleanSub}` : `users/${activeUser}`;
+  },
+
+  getCacheKey(user = activeUser) {
+    return `journey_v1_2_${normalizeUsername(user)}`;
+  },
+
+  saveCache() {
+    try {
+      const payload = { user: activeUser, habits, logs: allLogs, cachedAt: Date.now() };
+      localStorage.setItem(this.getCacheKey(), JSON.stringify(payload));
+      const t = new Date(payload.cachedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+      callbacks.onCache(`Son yerel önbellek: ${t}`);
+    } catch {
+      callbacks.onCache("Yerel önbellek yazılamadı");
+    }
+  },
+
+  loadCache() {
+    try {
+      const raw = localStorage.getItem(this.getCacheKey());
+      if (!raw) {
+        habits = {};
+        allLogs = {};
+        callbacks.onCache("Yerel önbellek boş");
+        return false;
+      }
+      const parsed = JSON.parse(raw);
+      const nextHabits = {};
+      Object.entries(parsed.habits || {}).forEach(([id, val], idx) => {
+        nextHabits[id] = normalizeHabit(val, idx);
+      });
+      const nextLogs = {};
+      Object.entries(parsed.logs || {}).forEach(([dateKey, val]) => {
+        nextLogs[dateKey] = normalizeLog(val);
+      });
+      habits = nextHabits;
+      allLogs = nextLogs;
+      callbacks.onCache("Yerel önbellekten yüklendi");
+      return true;
+    } catch {
+      habits = {};
+      allLogs = {};
+      return false;
+    }
+  },
+
+  ref(subPath = "") {
+    if (!db || !fb) return null;
+    return fb.ref(db, this.getUserPath(subPath));
+  },
+
+  connectActiveUser() {
+    if (unsubscribeUser) { unsubscribeUser(); unsubscribeUser = null; }
+    this.loadCache();
+    callbacks.onChange();
+
+    if (!db || !fb) return;
+    callbacks.onSync("", "Bağlanıyor...");
+
+    const unsubHabits = fb.onValue(this.ref("habits"), (snap) => {
+      const rawMap = snap.val() || {};
+      const nextHabits = {};
+      Object.entries(rawMap).forEach(([id, val], idx) => {
+        nextHabits[id] = normalizeHabit(val, idx);
+      });
+      habits = nextHabits;
+      this.saveCache();
+      callbacks.onSync("ok", "Senkron");
+      callbacks.onChange();
+    }, () => callbacks.onSync("err", "Çevrimdışı / Hata"));
+
+    const unsubLogs = fb.onValue(this.ref("logs"), (snap) => {
+      const rawMap = snap.val() || {};
+      const nextLogs = {};
+      Object.entries(rawMap).forEach(([dateKey, val]) => {
+        nextLogs[dateKey] = normalizeLog(val);
+      });
+      allLogs = nextLogs;
+      this.saveCache();
+      callbacks.onSync("ok", "Senkron");
+      callbacks.onChange();
+    }, () => callbacks.onSync("err", "Çevrimdışı / Hata"));
+
+    unsubscribeUser = () => { unsubHabits(); unsubLogs(); };
+  },
+
+  ensureLocalLog(dateStr) {
+    if (!allLogs[dateStr]) allLogs[dateStr] = normalizeLog({});
+    return allLogs[dateStr];
+  },
+
+  getOrderedHabitIds() {
+    return Object.keys(habits)
+      .filter((id) => !habits[id].archived)
+      .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0) || (habits[a].createdAt ?? 0) - (habits[b].createdAt ?? 0));
+  },
+
+  getAllTagStats() {
+    const map = new Map();
+    Object.entries(allLogs).forEach(([dateStr, log]) => {
+      const seenInDay = new Set();
+      Object.values(log.extras || {}).forEach((ex) => {
+        const key = ex.tagKey || normalizeTagKey(ex.text);
+        if (!key || seenInDay.has(key)) return;
+        seenInDay.add(key);
+        if (!map.has(key)) map.set(key, { tagKey: key, label: ex.text, dates: [] });
+        map.get(key).dates.push(dateStr);
+      });
+    });
+    return Array.from(map.values())
+      .map((item) => ({ ...item, dates: item.dates.sort().reverse() }))
+      .sort((a, b) => b.dates.length - a.dates.length || a.label.localeCompare(b.label, "tr"));
+  },
+
+  getDaysByTag(tagKey) {
+    const key = normalizeTagKey(tagKey);
+    const found = this.getAllTagStats().find((t) => t.tagKey === key);
+    return found ? found.dates : [];
+  },
+
+  async addHabit({ name, color }) {
+    const now = Date.now();
+    const nextOrder = Object.keys(habits).length;
+    const payload = normalizeHabit({
+      name, color, type: "boolean", unit: "", target: null,
+      step: 1, icon: "", order: nextOrder, archived: false, createdAt: now
+    }, nextOrder);
+    const newId = db && fb ? fb.push(this.ref("habits")).key : makeLocalId();
+    habits[newId] = payload;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) await fb.set(this.ref(`habits/${newId}`), payload);
+  },
+
+  async restoreHabit(habitId, payload) {
+    habits[habitId] = normalizeHabit(payload);
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) await fb.set(this.ref(`habits/${habitId}`), habits[habitId]);
+  },
+
+  async removeHabit(habitId) {
+    delete habits[habitId];
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) await fb.remove(this.ref(`habits/${habitId}`));
+  },
+
+  async toggleHabitCheck(dateStr, habitId, nextValue) {
+    const now = Date.now();
+    const log = this.ensureLocalLog(dateStr);
+    log.checks[habitId] = Boolean(nextValue);
+    log.updatedAt = now;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref(`logs/${dateStr}/checks/${habitId}`), Boolean(nextValue));
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async addExtra(dateStr, text) {
+    const cleanText = String(text || "").trim();
+    const tagKey = normalizeTagKey(cleanText);
+    if (!cleanText || !tagKey) return;
+    const log = this.ensureLocalLog(dateStr);
+    if (Object.values(log.extras || {}).some((ex) => ex.tagKey === tagKey)) return;
+
+    const now = Date.now();
+    const payload = { text: cleanText, tagKey, createdAt: now };
+    const newId = db && fb ? fb.push(this.ref(`logs/${dateStr}/extras`)).key : makeLocalId();
+    log.extras[newId] = payload;
+    log.updatedAt = now;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref(`logs/${dateStr}/extras/${newId}`), payload);
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async restoreExtra(dateStr, extraId, payload) {
+    const now = Date.now();
+    const log = this.ensureLocalLog(dateStr);
+    log.extras[extraId] = normalizeExtra(payload);
+    log.updatedAt = now;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref(`logs/${dateStr}/extras/${extraId}`), log.extras[extraId]);
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async removeExtra(dateStr, extraId) {
+    const now = Date.now();
+    const log = this.ensureLocalLog(dateStr);
+    delete log.extras[extraId];
+    log.updatedAt = now;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.remove(this.ref(`logs/${dateStr}/extras/${extraId}`));
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async saveNote(dateStr, value) {
+    const now = Date.now();
+    const log = this.ensureLocalLog(dateStr);
+    log.note = value;
+    log.updatedAt = now;
+    this.saveCache();
+    if (db && fb) {
+      await fb.set(this.ref(`logs/${dateStr}/note`), value);
+      await fb.set(this.ref(`logs/${dateStr}/updatedAt`), now);
+    }
+  },
+
+  async replaceAllUserData(importedHabits, importedLogs) {
+    habits = importedHabits;
+    allLogs = importedLogs;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) {
+      await fb.set(this.ref("habits"), importedHabits);
+      await fb.set(this.ref("logs"), importedLogs);
+    }
+  }
+};
