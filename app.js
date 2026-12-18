@@ -1,5 +1,5 @@
 import {
-  store, PRESET_COLORS, toDateStr, parseDateStr, addDays,
+  store, PRESET_COLORS, PRESET_ICONS, toDateStr, parseDateStr, addDays,
   normalizeHabit, normalizeLog
 } from "./store.js";
 
@@ -10,6 +10,8 @@ let selectedDate = toDateStr(new Date());
 let viewMonthDate = parseDateStr(selectedDate);
 viewMonthDate.setDate(1);
 let selectedColor = PRESET_COLORS[0];
+let selectedNewHabitIcon = null;
+let editingIconHabitId = null;
 let selectedTestTagKey = null;
 let manageOpen = false;
 let noteTimer = null;
@@ -28,6 +30,11 @@ const noteStatus = document.getElementById("noteStatus");
 const syncText = document.getElementById("syncText");
 const syncDot = document.getElementById("syncDot");
 const colorPalette = document.getElementById("colorPalette");
+const newHabitIconPicker = document.getElementById("newHabitIconPicker");
+const iconModal = document.getElementById("iconModal");
+const iconModalTitle = document.getElementById("iconModalTitle");
+const iconModalGrid = document.getElementById("iconModalGrid");
+const closeIconModalBtn = document.getElementById("closeIconModalBtn");
 const managePanel = document.getElementById("managePanel");
 const toggleManageBtn = document.getElementById("toggleManageBtn");
 const profileBar = document.getElementById("profileBar");
@@ -52,6 +59,102 @@ const undoBtn = document.getElementById("undoBtn");
 const habitTypeSelect = document.getElementById("habitTypeSelect");
 const numericFields = document.getElementById("numericFields");
 const archivedHabitsBox = document.getElementById("archivedHabitsBox");
+
+// İkon Yardımcıları
+function renderHabitLeadingVisual(habit) {
+  const col = habit.color || "#34C759";
+  if (habit.icon) {
+    return `<img class="habit-icon-img" src="${habit.icon}" alt="${habit.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="color-badge" style="background:${col};display:none;"></span>`;
+  }
+  return `<span class="color-badge" style="background:${col};"></span>`;
+}
+
+function buildNewHabitIconPicker() {
+  if (!newHabitIconPicker) return;
+  newHabitIconPicker.innerHTML = "";
+
+  const noneBtn = document.createElement("button");
+  noneBtn.type = "button";
+  noneBtn.className = "icon-choice-btn" + (!selectedNewHabitIcon ? " active" : "");
+  noneBtn.title = "İkon yok (sadece renk)";
+  noneBtn.innerText = "—";
+  noneBtn.onclick = () => {
+    selectedNewHabitIcon = null;
+    buildNewHabitIconPicker();
+  };
+  newHabitIconPicker.appendChild(noneBtn);
+
+  PRESET_ICONS.forEach((ic) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-choice-btn" + (selectedNewHabitIcon === ic.src ? " active" : "");
+    btn.title = ic.label;
+    btn.innerHTML = `<img src="${ic.src}" alt="${ic.label}" />`;
+    btn.onclick = () => {
+      selectedNewHabitIcon = ic.src;
+      buildNewHabitIconPicker();
+    };
+    newHabitIconPicker.appendChild(btn);
+  });
+}
+
+function openIconModal(habitId) {
+  const h = store.getHabits()[habitId];
+  if (!h || !iconModal || !iconModalGrid) return;
+  editingIconHabitId = habitId;
+  iconModalTitle.innerText = `"${h.name}" İkonu`;
+  iconModalGrid.innerHTML = "";
+
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "icon-choice-btn" + (!h.icon ? " active" : "");
+  clearBtn.title = "İkonu kaldır";
+  clearBtn.innerText = "✕";
+  clearBtn.onclick = async () => {
+    await store.updateHabitIcon(habitId, null);
+    closeIconModal();
+  };
+  iconModalGrid.appendChild(clearBtn);
+
+  PRESET_ICONS.forEach((ic) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-choice-btn" + (h.icon === ic.src ? " active" : "");
+    btn.title = ic.label;
+    btn.innerHTML = `<img src="${ic.src}" alt="${ic.label}" />`;
+    btn.onclick = async () => {
+      await store.updateHabitIcon(habitId, ic.src);
+      closeIconModal();
+    };
+    iconModalGrid.appendChild(btn);
+  });
+
+  const customInput = document.getElementById("customIconPathInput");
+  const applyBtn = document.getElementById("applyCustomIconBtn");
+  if (customInput) {
+    customInput.value = h.icon ? h.icon.replace(/^\.\//, "") : "";
+  }
+  if (applyBtn && customInput) {
+    applyBtn.onclick = async () => {
+      await store.updateHabitIcon(habitId, customInput.value);
+      closeIconModal();
+    };
+  }
+
+  iconModal.style.display = "flex";
+}
+
+function closeIconModal() {
+  editingIconHabitId = null;
+  if (iconModal) iconModal.style.display = "none";
+}
+
+if (closeIconModalBtn) closeIconModalBtn.onclick = closeIconModal;
+if (iconModal) {
+  iconModal.onclick = (e) => {
+    if (e.target === iconModal) closeIconModal();
+  };
+}
 
 // Renk & Sayı Yardımcıları
 function normalizeHex(hex) {
@@ -91,7 +194,6 @@ function pickAvailableColor(preferredHex = null) {
   if (pref && !used.has(pref)) return preferredHex;
   const freePreset = PRESET_COLORS.find((c) => !used.has(normalizeHex(c)));
   if (freePreset) return freePreset;
-  // Tüm hazır renkler doluysa rastgele benzersiz hex üret
   for (let i = 0; i < 30; i++) {
     const rand = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
     if (!used.has(rand)) return rand;
@@ -236,7 +338,7 @@ profileBar.querySelectorAll(".profile-btn").forEach((btn) => {
   };
 });
 
-// Renk Paleti (Aynı rengin iki şıkka verilmesini engeller)
+// Renk Paleti
 let customColorInputRef = null;
 
 function buildColorPalette() {
@@ -291,6 +393,7 @@ function syncColorPaletteState() {
 }
 
 buildColorPalette();
+buildNewHabitIconPicker();
 
 // Düzenleme Paneli ve Şık / Etiket Ekleme
 toggleManageBtn.onclick = () => {
@@ -298,7 +401,10 @@ toggleManageBtn.onclick = () => {
   managePanel.classList.toggle("open", manageOpen);
   toggleManageBtn.classList.toggle("active", manageOpen);
   toggleManageBtn.innerText = manageOpen ? "Tamam" : "Düzenle";
-  if (manageOpen) syncColorPaletteState();
+  if (manageOpen) {
+    syncColorPaletteState();
+    buildNewHabitIconPicker();
+  }
   renderHabits();
   renderExtras();
 };
@@ -313,23 +419,29 @@ document.getElementById("addHabitBtn").onclick = async () => {
   if (!name) return;
 
   const colorToUse = pickAvailableColor(selectedColor);
-  if (getUsedHabitColors().has(normalizeHex(selectedColor))) {
-    alert("Seçtiğin renk başka bir şıkta kullanılıyor; boş bir renk seçildi.");
-  }
-
   const type = habitTypeSelect.value;
   const unit = document.getElementById("newHabitUnit").value.trim();
   const target = document.getElementById("newHabitTarget").value;
   const step = document.getElementById("newHabitStep").value;
 
-  await store.addHabit({ name, color: colorToUse, type, unit, target, step });
+  await store.addHabit({
+    name,
+    color: colorToUse,
+    icon: selectedNewHabitIcon,
+    type,
+    unit,
+    target,
+    step
+  });
 
   nameEl.value = "";
   document.getElementById("newHabitUnit").value = "";
   document.getElementById("newHabitTarget").value = "";
   document.getElementById("newHabitStep").value = "";
+  selectedNewHabitIcon = null;
   selectedColor = pickAvailableColor();
   syncColorPaletteState();
+  buildNewHabitIconPicker();
 };
 
 document.getElementById("addExtraBtn").onclick = async () => {
@@ -432,7 +544,7 @@ function renderThreeDays() {
     const card = document.createElement("div");
     card.className = "day-card" + (isCenter ? " center-day" : "") + (dStr === today ? " is-today" : "");
 
-      const sqHtml = habitKeys.map((id) => {
+    const sqHtml = habitKeys.map((id) => {
       const h = habits[id];
       const col = h.color || "#FDE091";
       let fill = 0;
@@ -455,11 +567,6 @@ function renderThreeDays() {
             <img class="habit-sq-icon" src="${h.icon}" alt="${h.name}" onerror="this.closest('.habit-sq-slot').outerHTML='<span class=\\'habit-sq\\' style=\\'--sq-color:${col};--sq-fill:${fill}%;\\' title=\\'${h.name}\\'></span>';" />
           </span>
         `;
-      }
-
-      return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
-    }).join("");
-
       }
 
       return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
@@ -496,7 +603,6 @@ function renderHabits() {
   const dayLog = allLogs[selectedDate] || { checks: {}, values: {} };
   keys.forEach((id) => {
     const h = habits[id];
-    const col = h.color || "#34C759";
     const checked = !!(dayLog.checks && dayLog.checks[id]);
     const val = (dayLog.values && dayLog.values[id]) || 0;
 
@@ -507,6 +613,7 @@ function renderHabits() {
     if (manageOpen) {
       rightHtml = `
         <div class="manage-actions">
+          <button class="mini-act-btn icon-btn" title="İkon değiştir">İkon</button>
           <button class="mini-act-btn up-btn" title="Yukarı">↑</button>
           <button class="mini-act-btn down-btn" title="Aşağı">↓</button>
           <button class="mini-act-btn arch-btn" title="Arşivle">Arşiv</button>
@@ -529,13 +636,14 @@ function renderHabits() {
 
     div.innerHTML = `
       <div class="habit-left">
-        <span class="color-badge" style="background: ${col};"></span>
+        ${renderHabitLeadingVisual(h)}
         <span>${h.name}</span>
       </div>
       ${rightHtml}
     `;
 
     if (manageOpen) {
+      div.querySelector(".icon-btn").onclick = (e) => { e.stopPropagation(); openIconModal(id); };
       div.querySelector(".up-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, -1); };
       div.querySelector(".down-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, 1); };
       div.querySelector(".arch-btn").onclick = (e) => { e.stopPropagation(); store.setHabitArchived(id, true); };
@@ -729,11 +837,9 @@ function renderMonthly() {
         pill.className = "detail-pill" + (isActive ? " active" : "");
         pill.innerHTML = `<span class="detail-pill-dot" style="background:${it.color};"></span><span>${it.label}</span>`;
         pill.onclick = () => {
-          if (selectedDetailKeys.includes(it.key)) {
-            selectedDetailKeys = selectedDetailKeys.filter((k) => k !== it.key);
-          } else {
-            selectedDetailKeys = [...selectedDetailKeys, it.key];
-          }
+          selectedDetailKeys = isActive
+            ? selectedDetailKeys.filter((k) => k !== it.key)
+            : [...selectedDetailKeys, it.key];
           renderMonthly();
         };
         detailPickerList.appendChild(pill);
@@ -755,7 +861,6 @@ function renderMonthly() {
     cell.className = "cal-cell" + (dStr === today ? " is-today" : "");
 
     if (monthlyMode === "detail" && seriesList.length === 1) {
-      // Tek seçimde tam ısı haritası / dolu renk görünümü
       const s = seriesList[0];
       const pt = s.points[day - 1];
       cell.classList.add("heat-cell");
@@ -770,10 +875,7 @@ function renderMonthly() {
           cell.style.borderColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(1, alpha + 0.15).toFixed(2)})`;
           cell.style.color = alpha > 0.55 && isLightColor(rgb) ? "var(--ink)" : "var(--cream)";
         }
-        cell.innerHTML = `
-          <div class="cal-num" style="margin-bottom:${pt.val > 0 ? "2px" : "0"};">${day}</div>
-          ${pt.val > 0 ? `<div class="cal-val">${formatNum(pt.val)}</div>` : ""}
-        `;
+        cell.innerHTML = `<div class="cal-num" style="margin-bottom:${pt.val > 0 ? "2px" : "0"};">${day}</div>${pt.val > 0 ? `<div class="cal-val">${formatNum(pt.val)}</div>` : ""}`;
       } else {
         if (pt.done) {
           cell.style.background = rawColor;
@@ -783,33 +885,21 @@ function renderMonthly() {
         cell.innerHTML = `<div class="cal-num" style="margin:0;">${day}</div>`;
       }
     } else if (monthlyMode === "detail" && seriesList.length > 1) {
-      // Çoklu seçimde her şık/etiket için ayrı renkli doluluk çubuğu
       const barsHtml = seriesList.map((s) => {
         const pt = s.points[day - 1];
         const rawColor = s.item.color.toLowerCase() === "#6d0e09" ? "#FDE091" : s.item.color;
-        let pct = 0;
-        if (s.item.type === "numeric") {
-          pct = s.maxVal > 0 ? Math.max(0, Math.min(100, (pt.val / s.maxVal) * 100)) : 0;
-        } else {
-          pct = pt.done ? 100 : 0;
-        }
-        return `
-          <div class="cal-multi-bar" title="${s.item.label}: ${formatNum(pt.val)}${s.item.unit ? " " + s.item.unit : ""}">
-            <span class="cal-multi-fill" style="width:${pct.toFixed(0)}%; background:${rawColor};"></span>
-          </div>
-        `;
+        const pct = s.item.type === "numeric"
+          ? (s.maxVal > 0 ? Math.max(0, Math.min(100, (pt.val / s.maxVal) * 100)) : 0)
+          : (pt.done ? 100 : 0);
+        return `<div class="cal-multi-bar"><span class="cal-multi-fill" style="width:${pct.toFixed(0)}%;background:${rawColor};"></span></div>`;
       }).join("");
-
-      cell.innerHTML = `
-        <div class="cal-num" style="margin-bottom:3px;">${day}</div>
-        <div class="cal-multi-bars">${barsHtml}</div>
-      `;
+      cell.innerHTML = `<div class="cal-num" style="margin-bottom:3px;">${day}</div><div class="cal-multi-bars">${barsHtml}</div>`;
     } else {
       if (dStr === selectedDate) cell.classList.add("is-selected");
       const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
       const doneDots = habitKeys
         .filter((id) => !!dayChecks[id])
-        .map((id) => `<span class="cal-dot" style="--dot-color: ${habits[id].color || "#FDE091"};"></span>`)
+        .map((id) => `<span class="cal-dot" style="--dot-color:${habits[id].color || "#FDE091"};"></span>`)
         .join("");
       cell.innerHTML = `<div class="cal-num">${day}</div><div class="cal-dots">${doneDots}</div>`;
     }
@@ -818,20 +908,16 @@ function renderMonthly() {
     monthGrid.appendChild(cell);
   }
 
-  // Detaylı görünüm özet & çoklu çizgi grafiği
   if (monthlyMode === "detail" && seriesList.length > 0) {
     if (seriesList.length === 1) {
       const s = seriesList[0];
-      if (s.item.type === "numeric") {
-        const unitTxt = s.item.unit ? ` ${s.item.unit}` : "";
-        detailSummary.innerText = `Bu ay ${s.activeDays} günde kayıt var • Toplam: ${formatNum(s.totalVal)}${unitTxt} • En yüksek: ${formatNum(s.maxVal)}${unitTxt}`;
-      } else {
-        detailSummary.innerText = `Bu ay: ${s.activeDays} / ${daysInMonth} gün`;
-      }
+      const unitTxt = s.item.unit ? ` ${s.item.unit}` : "";
+      detailSummary.innerText = s.item.type === "numeric"
+        ? `Bu ay ${s.activeDays} günde kayıt var • Toplam: ${formatNum(s.totalVal)}${unitTxt} • En yüksek: ${formatNum(s.maxVal)}${unitTxt}`
+        : `Bu ay: ${s.activeDays} / ${daysInMonth} gün`;
     } else {
       detailSummary.innerText = `${seriesList.length} öğe seçili • Çubuklar gün içi oranları/tamamlanmayı gösterir`;
     }
-
     detailChartCard.style.display = "block";
     detailChartTitle.innerText = seriesList.length === 1
       ? `${seriesList[0].item.label.toLocaleUpperCase("tr-TR")} GRAFİĞİ`
@@ -842,102 +928,46 @@ function renderMonthly() {
 }
 
 function renderMultiLineChart(seriesList, daysCount) {
-  const W = 340;
-  const H = 186;
-  const padL = 36;
-  const padR = 12;
-  const padT = 14;
-  const padB = 26;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-
+  const W = 340, H = 186, padL = 36, padR = 12, padT = 14, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
   const isSingleNumeric = seriesList.length === 1 && seriesList[0].item.type === "numeric";
   const singleMax = isSingleNumeric ? (seriesList[0].maxVal > 0 ? seriesList[0].maxVal : 1) : 1;
 
-  // Yatay kılavuz çizgileri (%0, %33, %67, %100 veya tek sayısal ise gerçek değerler)
-  const ySteps = 3;
   let gridHtml = "";
-  for (let i = 0; i <= ySteps; i++) {
-    const ratio = i / ySteps;
+  for (let i = 0; i <= 3; i++) {
+    const ratio = i / 3;
     const y = padT + plotH - ratio * plotH;
-    const labelText = isSingleNumeric
-      ? formatNum(singleMax * ratio)
-      : `%${Math.round(ratio * 100)}`;
-    gridHtml += `
-      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-            stroke="rgba(253,224,145,0.16)" stroke-dasharray="${i === 0 ? "0" : "3,3"}" stroke-width="1" />
-      <text x="${padL - 5}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
-            fill="rgba(253,224,145,0.75)" font-size="9" font-family="Montserrat, sans-serif">${labelText}</text>
-    `;
+    const labelText = isSingleNumeric ? formatNum(singleMax * ratio) : `%${Math.round(ratio * 100)}`;
+    gridHtml += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="rgba(253,224,145,0.16)" stroke-dasharray="${i === 0 ? "0" : "3,3"}" stroke-width="1" /><text x="${padL - 5}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="rgba(253,224,145,0.75)" font-size="9" font-family="Montserrat, sans-serif">${labelText}</text>`;
   }
 
-  // X ekseni gün etiketleri
   const xTicks = [1, 5, 10, 15, 20, 25, daysCount].filter((d, idx, arr) => d <= daysCount && arr.indexOf(d) === idx);
-  let xLabelsHtml = "";
-  xTicks.forEach((d) => {
+  const xLabelsHtml = xTicks.map((d) => {
     const x = padL + (daysCount > 1 ? ((d - 1) / (daysCount - 1)) * plotW : 0);
-    xLabelsHtml += `
-      <text x="${x.toFixed(1)}" y="${H - 7}" text-anchor="middle"
-            fill="rgba(253,224,145,0.75)" font-size="9" font-family="Montserrat, sans-serif">${d}</text>
-    `;
-  });
+    return `<text x="${x.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="rgba(253,224,145,0.75)" font-size="9" font-family="Montserrat, sans-serif">${d}</text>`;
+  }).join("");
 
-  // Her seçili öğe için çizgi ve noktalar
   const linesHtml = seriesList.map((s) => {
     const lineCol = s.item.color.toLowerCase() === "#6d0e09" ? "#FDE091" : s.item.color;
     const denom = s.maxVal > 0 ? s.maxVal : 1;
-
     const coords = s.points.map((pt, i) => {
-      const norm = isSingleNumeric ? (pt.val / singleMax) : (pt.val / denom);
-      const clamped = Math.max(0, Math.min(1, norm));
+      const norm = Math.max(0, Math.min(1, isSingleNumeric ? pt.val / singleMax : pt.val / denom));
       const x = padL + (daysCount > 1 ? (i / (daysCount - 1)) * plotW : 0);
-      const y = padT + plotH - clamped * plotH;
+      const y = padT + plotH - norm * plotH;
       return { ...pt, x, y };
     });
-
     const polyPts = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-    const dots = coords
-      .filter((c) => c.val > 0)
-      .map((c) => {
-        const valText = s.item.type === "numeric"
-          ? `${formatNum(c.val)}${s.item.unit ? " " + s.item.unit : ""}`
-          : (c.done ? "Tamamlandı" : "Hayır");
-        return `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3"
-                  fill="${lineCol}" stroke="#540A06" stroke-width="1.3">
-            <title>${s.item.label} • ${c.day}. gün: ${valText}</title>
-          </circle>
-        `;
-      }).join("");
-
-    return `
-      <polyline points="${polyPts}" fill="none" stroke="${lineCol}" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round" />
-      ${dots}
-    `;
+    const dots = coords.filter((c) => c.val > 0).map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3" fill="${lineCol}" stroke="#540A06" stroke-width="1.3" />`).join("");
+    return `<polyline points="${polyPts}" fill="none" stroke="${lineCol}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />${dots}`;
   }).join("");
 
   const legendHtml = seriesList.map((s) => {
     const lineCol = s.item.color.toLowerCase() === "#6d0e09" ? "#FDE091" : s.item.color;
-    const info = s.item.type === "numeric"
-      ? `Top: ${formatNum(s.totalVal)}${s.item.unit ? " " + s.item.unit : ""} • Maks: ${formatNum(s.maxVal)}`
-      : `${s.activeDays}/${daysCount} gün`;
-    return `
-      <span class="chart-legend-item">
-        <span class="chart-legend-swatch" style="background:${lineCol};"></span>
-        <span><strong>${s.item.label}</strong> (${info})</span>
-      </span>
-    `;
+    const info = s.item.type === "numeric" ? `Top: ${formatNum(s.totalVal)} • Maks: ${formatNum(s.maxVal)}` : `${s.activeDays}/${daysCount} gün`;
+    return `<span class="chart-legend-item"><span class="chart-legend-swatch" style="background:${lineCol};"></span><span><strong>${s.item.label}</strong> (${info})</span></span>`;
   }).join("");
 
-  detailLineChart.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-      ${gridHtml}
-      ${xLabelsHtml}
-      ${linesHtml}
-    </svg>
-    <div class="chart-legend">${legendHtml}</div>
-  `;
+  detailLineChart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${gridHtml}${xLabelsHtml}${linesHtml}</svg><div class="chart-legend">${legendHtml}</div>`;
 }
 
 function renderTagTester() {
@@ -945,14 +975,10 @@ function renderTagTester() {
   testDaysBox.innerHTML = "";
   const stats = store.getAllTagStats();
   if (!stats.length) {
-    testDaysBox.innerHTML = `<div class="settings-meta" style="margin:0;">Henüz "Bugüne Özel" etiketi eklenmemiş. Günlük ekranda <strong>Düzenle</strong>'ye basıp bir madde ekleyerek test edebilirsin.</div>`;
+    testDaysBox.innerHTML = `<div class="settings-meta" style="margin:0;">Henüz "Bugüne Özel" etiketi eklenmemiş.</div>`;
     return;
   }
-
-  if (!selectedTestTagKey || !stats.some((s) => s.tagKey === selectedTestTagKey)) {
-    selectedTestTagKey = stats[0].tagKey;
-  }
-
+  if (!selectedTestTagKey || !stats.some((s) => s.tagKey === selectedTestTagKey)) selectedTestTagKey = stats[0].tagKey;
   stats.forEach((tag) => {
     const pill = document.createElement("button");
     pill.className = "test-tag-pill" + (tag.tagKey === selectedTestTagKey ? " active" : "");
@@ -960,7 +986,6 @@ function renderTagTester() {
     pill.onclick = () => { selectedTestTagKey = tag.tagKey; renderTagTester(); };
     testTagList.appendChild(pill);
   });
-
   store.getDaysByTag(selectedTestTagKey).forEach((dStr) => {
     const dt = parseDateStr(dStr);
     const label = dt.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "short" });
@@ -1004,7 +1029,6 @@ function renderAll() {
   }
 }
 
-// Başlatma
 store.init({
   onChange: () => renderAll(),
   onSync: (state, text) => setSyncState(state, text),
