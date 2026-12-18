@@ -19,7 +19,7 @@
   <div class="ios-top-cover"></div>
 
   <div class="micro-bar">
-    <span class="version-badge">V0.4</span>
+    <span class="version-badge">V0.5</span>
     <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Başlatılıyor...</div></div>
   </div>
 
@@ -37,6 +37,18 @@
     </div>
 
     <div class="three-day-strip" id="threeDayStrip"></div>
+
+    <!-- GÜNLÜK & HAFTALIK PUAN ÖZETİ -->
+    <div class="score-summary-bar" id="scoreSummaryBar">
+      <div class="score-pill">
+        <span class="score-label">GÜN PUANI</span>
+        <strong class="score-val" id="dailyScoreVal">0</strong>
+      </div>
+      <div class="score-pill">
+        <span class="score-label">HAFTANIN PUANI</span>
+        <strong class="score-val" id="weeklyScoreVal">0</strong>
+      </div>
+    </div>
 
     <div class="main-gold-card habits-card">
       <div class="gold-card-inner">
@@ -58,12 +70,37 @@
               <option value="boolean">Evet / Hayır</option>
               <option value="numeric">Sayısal (Hedefli)</option>
             </select>
+            <select id="habitPolaritySelect">
+              <option value="positive">+ Pozitif (İyi)</option>
+              <option value="negative">− Negatif (Kötü)</option>
+            </select>
           </div>
           <div class="numeric-fields" id="numericFields">
             <input type="text" id="newHabitUnit" placeholder="Birim (L, sayfa, dk)" />
-            <input type="number" id="newHabitTarget" placeholder="Hedef (ör. 2.5)" step="any" />
-            <input type="number" id="newHabitStep" placeholder="Adım (ör. 0.5)" step="any" />
+            <input type="number" id="newHabitTarget" placeholder="Hedef / Limit (ör. 60)" step="any" />
+            <input type="number" id="newHabitStep" placeholder="Adım (ör. 15)" step="any" />
           </div>
+
+          <div class="meta-row">
+            <label class="meta-label" for="newHabitImportance">
+              Önem Puanı: <strong id="newHabitImportanceVal">5</strong> / 10
+            </label>
+            <input type="range" id="newHabitImportance" min="0" max="10" step="1" value="5" />
+          </div>
+
+          <div class="meta-row">
+            <span class="meta-label">Aktif Günler:</span>
+            <div class="weekday-picker" id="newHabitDays">
+              <button type="button" class="day-pill active" data-day="1">Pzt</button>
+              <button type="button" class="day-pill active" data-day="2">Sal</button>
+              <button type="button" class="day-pill active" data-day="3">Çar</button>
+              <button type="button" class="day-pill active" data-day="4">Per</button>
+              <button type="button" class="day-pill active" data-day="5">Cum</button>
+              <button type="button" class="day-pill active" data-day="6">Cmt</button>
+              <button type="button" class="day-pill active" data-day="0">Paz</button>
+            </div>
+          </div>
+
           <div class="color-row" id="colorPalette">
             <span class="color-row-label">Renk:</span>
           </div>
@@ -90,7 +127,6 @@
   </div>
 
   <!-- SEKME 2: AYLIK -->
-   <!-- SEKME 2: AYLIK -->
   <div class="tab-view" id="viewMonthly">
     <div class="sub-tab-bar" id="monthlySubTabs">
       <button class="sub-tab-btn active" data-mode="general">GENEL</button>
@@ -111,7 +147,7 @@
     <!-- DETAYLI GÖRÜNÜM PANELİ -->
     <div class="detail-panel" id="detailPanel" style="display: none;">
       <div class="detail-picker" id="detailPickerList"></div>
-            <div class="detail-toolbar">
+      <div class="detail-toolbar">
         <button class="text-btn detail-select-all" id="selectAllDetailBtn" type="button">Hepsini Seç</button>
       </div>
 
@@ -126,7 +162,6 @@
       </div>
     </div>
   </div>
-
 
   <!-- SEKME 3: AYARLAR -->
   <div class="tab-view" id="viewSettings">
@@ -157,9 +192,49 @@
     <div class="settings-card">
       <div class="settings-title">Uygulama Bilgisi</div>
       <div class="settings-meta">
-        Sürüm: <strong>V0.4</strong><br />
+        Sürüm: <strong>V0.5</strong><br />
         Aktif Profil: <strong id="settingsUserLabel">demir</strong><br />
         İpucu: Günlük ekranda ay adına dokunarak anında bugüne dönebilirsin.
+      </div>
+    </div>
+  </div>
+
+  <!-- MEVCUT ŞIK AYARLARI MODALI (GÜN / ÖNEM / +-) -->
+  <div class="modal-backdrop" id="habitMetaModal" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-title" id="editMetaTitle">Şık Ayarları</div>
+
+      <div class="meta-row">
+        <label class="meta-label" for="editPolaritySelect">Alışkanlık Yönü</label>
+        <select id="editPolaritySelect">
+          <option value="positive">+ Pozitif (İyi)</option>
+          <option value="negative">− Negatif (Kötü)</option>
+        </select>
+      </div>
+
+      <div class="meta-row">
+        <label class="meta-label" for="editImportanceInput">
+          Önem Puanı: <strong id="editImportanceVal">5</strong> / 10
+        </label>
+        <input type="range" id="editImportanceInput" min="0" max="10" step="1" value="5" />
+      </div>
+
+      <div class="meta-row">
+        <span class="meta-label">Aktif Günler:</span>
+        <div class="weekday-picker" id="editHabitDays">
+          <button type="button" class="day-pill" data-day="1">Pzt</button>
+          <button type="button" class="day-pill" data-day="2">Sal</button>
+          <button type="button" class="day-pill" data-day="3">Çar</button>
+          <button type="button" class="day-pill" data-day="4">Per</button>
+          <button type="button" class="day-pill" data-day="5">Cum</button>
+          <button type="button" class="day-pill" data-day="6">Cmt</button>
+          <button type="button" class="day-pill" data-day="0">Paz</button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="gold-btn outline" id="cancelMetaBtn">İptal</button>
+        <button type="button" class="gold-btn" id="saveMetaBtn">Kaydet</button>
       </div>
     </div>
   </div>
