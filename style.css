@@ -553,6 +553,53 @@ body {
   border-radius: 3px;
   flex-shrink: 0;
 }
+/* Faz 4.5: Custom PNG silüet durumu (boş kare yerine ikonun kendi silüeti) */
+.habit-sq-slot {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.habit-sq-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 4px;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.habit-sq-silhouette {
+  position: absolute;
+  inset: 0;
+  background-color: var(--sq-color, #FDE091);
+  opacity: 0.34;
+  -webkit-mask-image: var(--sq-mask);
+  mask-image: var(--sq-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none;
+}
+.habit-sq-slot.state-empty .habit-sq-icon {
+  opacity: 0;
+}
+.habit-sq-slot.state-partial .habit-sq-icon {
+  opacity: 0.62;
+}
+.habit-sq-slot.state-partial .habit-sq-silhouette {
+  opacity: 0.16;
+}
+.habit-sq-slot.state-done .habit-sq-silhouette {
+  opacity: 0;
+}
+.habit-sq-slot.state-done .habit-sq-icon {
+  opacity: 1;
+  transform: scale(1.04);
+}
 
 
 
