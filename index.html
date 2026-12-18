@@ -1,67 +1,77 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="apple-touch-icon" href="./jicon6.png">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Journey" />
+  <meta name="theme-color" content="#6D0E09" />
   <title>Journey</title>
-  <link rel="stylesheet" href="./style.css?v=4.5" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div class="ios-top-cover" aria-hidden="true"></div>
+  <div class="ios-top-cover"></div>
 
   <div class="micro-bar">
     <span class="version-badge">V0.4</span>
-    <span class="sync-dot" id="syncDot"><span></span><span id="syncText">Başlatılıyor...</span></span>
+    <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Başlatılıyor...</div></div>
   </div>
 
   <div class="profile-bar" id="profileBar">
-    <button class="profile-btn active" data-user="DEMİR" type="button">DEMİR</button>
-    <button class="profile-btn" data-user="GÖKÇE" type="button">GÖKÇE</button>
+    <button class="profile-btn" data-user="demir">DEMİR</button>
+    <button class="profile-btn" data-user="gokce">GÖKÇE</button>
   </div>
 
-  <div class="month-divider" id="monthDivider">
-    <span class="month-line"></span>
-    <span class="month-label" id="dailyMonthLabel">ARALIK</span>
-    <span class="month-line right"></span>
-  </div>
+  <!-- SEKME 1: GÜNLÜK -->
+  <div class="tab-view active" id="viewDaily">
+    <div class="month-divider" id="monthDivider" title="Bugüne dön">
+      <div class="month-line"></div>
+      <div class="month-label" id="dailyMonthLabel">ARALIK</div>
+      <div class="month-line right"></div>
+    </div>
 
-  <section class="tab-view active" id="viewDaily">
     <div class="three-day-strip" id="threeDayStrip"></div>
 
-    <div class="main-gold-card">
+    <div class="main-gold-card habits-card">
       <div class="gold-card-inner">
         <div class="section-head">
           <div class="section-title">Günlük Şıklar</div>
-          <button class="text-btn" id="toggleManageBtn" type="button">Düzenle</button>
+          <button class="text-btn" id="toggleManageBtn">Düzenle</button>
         </div>
 
         <div class="habit-list" id="habitList"></div>
-        <div class="tag-chips-row" id="extraChipsRow" style="display:none;"></div>
+        <div class="tag-chips-row" id="extraChipsRow"></div>
 
         <div class="add-block" id="managePanel">
-          <div class="sub-block-title">Yeni Sabit Şık</div>
           <div class="inline-add">
-            <input type="text" id="newHabitName" placeholder="Şık adı (ör. Su iç, Okuma)" />
-            <button class="add-btn" id="addHabitBtn" type="button">Ekle</button>
+            <input type="text" id="newHabitName" placeholder="Yeni şık adı (ör. Satranç, Su)..." />
+            <button class="add-btn" id="addHabitBtn">Ekle</button>
           </div>
           <div class="type-row">
             <select id="habitTypeSelect">
-              <option value="boolean">Onay kutusu (Evet / Hayır)</option>
-              <option value="numeric">Sayısal hedef</option>
+              <option value="boolean">Evet / Hayır</option>
+              <option value="numeric">Sayısal (Hedefli)</option>
             </select>
           </div>
           <div class="numeric-fields" id="numericFields">
-            <input type="text" id="newHabitUnit" placeholder="Birim (sayfa, ml)" />
-            <input type="number" id="newHabitTarget" placeholder="Hedef" step="any" />
-            <input type="number" id="newHabitStep" placeholder="Adım" step="any" />
+            <input type="text" id="newHabitUnit" placeholder="Birim (L, sayfa, dk)" />
+            <input type="number" id="newHabitTarget" placeholder="Hedef (ör. 2.5)" step="any" />
+            <input type="number" id="newHabitStep" placeholder="Adım (ör. 0.5)" step="any" />
           </div>
-          <div class="color-row" id="colorPalette"></div>
-          <div class="icon-picker-row" id="newHabitIconPicker"></div>
+          <div class="color-row" id="colorPalette">
+            <span class="color-row-label">Renk:</span>
+          </div>
 
-          <div class="sub-block-title">Bugüne Özel Etiket</div>
+          <div class="sub-block-title">Bugüne Özel / Etiket Ekle</div>
           <div class="inline-add">
-            <input type="text" id="newExtraInput" placeholder="Etiket adı (ör. sınav)" />
-            <button class="add-btn" id="addExtraBtn" type="button">Ekle</button>
+            <input type="text" id="newExtraInput" placeholder="Örn: Sınav günü, Kamp, Misafir..." />
+            <button class="add-btn" id="addExtraBtn">+</button>
           </div>
           <div class="quick-tags" id="quickTagsRow"></div>
         </div>
@@ -72,23 +82,25 @@
       <div class="gold-card-inner">
         <div class="section-head">
           <div class="section-title">Günlük Not</div>
-          <span class="color-row-label" id="noteStatus"></span>
+          <span id="noteStatus" style="font-size: 11px; color: var(--ink-soft);"></span>
         </div>
         <textarea id="noteInput" placeholder="Bugün nasıl geçti?"></textarea>
       </div>
     </div>
-  </section>
+  </div>
 
-  <section class="tab-view" id="viewMonthly">
-    <div class="month-nav">
-      <button class="nav-circle" id="prevMonthBtn" type="button">‹</button>
-      <div class="month-title-box" id="monthlyTitle">ARALIK 2026</div>
-      <button class="nav-circle" id="nextMonthBtn" type="button">›</button>
+  <!-- SEKME 2: AYLIK -->
+   <!-- SEKME 2: AYLIK -->
+  <div class="tab-view" id="viewMonthly">
+    <div class="sub-tab-bar" id="monthlySubTabs">
+      <button class="sub-tab-btn active" data-mode="general">GENEL</button>
+      <button class="sub-tab-btn" data-mode="detail">DETAYLI GÖRÜNÜM</button>
     </div>
 
-    <div class="sub-tab-bar" id="monthlySubTabs">
-      <button class="sub-tab-btn active" data-mode="general" type="button">Genel</button>
-      <button class="sub-tab-btn" data-mode="detail" type="button">Detaylı</button>
+    <div class="month-nav">
+      <button class="nav-circle" id="prevMonthBtn">‹</button>
+      <div class="month-title-box" id="monthlyTitle">ARALIK 2026</div>
+      <button class="nav-circle" id="nextMonthBtn">›</button>
     </div>
 
     <div class="cal-weekdays">
@@ -96,70 +108,73 @@
     </div>
     <div class="cal-grid" id="monthGrid"></div>
 
-    <div class="detail-panel" id="detailPanel" style="display:none;">
-      <div class="detail-toolbar">
+    <!-- DETAYLI GÖRÜNÜM PANELİ -->
+    <div class="detail-panel" id="detailPanel" style="display: none;">
+      <div class="detail-picker" id="detailPickerList"></div>
+            <div class="detail-toolbar">
         <button class="text-btn detail-select-all" id="selectAllDetailBtn" type="button">Hepsini Seç</button>
       </div>
-      <div class="detail-picker" id="detailPickerList"></div>
+
       <div class="detail-summary" id="detailSummary"></div>
-      <div class="settings-card chart-card" id="detailChartCard" style="display:none;">
+
+      <div class="settings-card chart-card" id="detailChartCard" style="display: none;">
         <div class="chart-head">
-          <div class="section-title" style="color:var(--cream);" id="detailChartTitle">GRAFİK</div>
+          <div class="settings-title" id="detailChartTitle" style="margin: 0;">GRAFİK</div>
           <div class="chart-stats" id="detailChartStats"></div>
         </div>
         <div class="chart-wrap" id="detailLineChart"></div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <section class="tab-view" id="viewSettings">
+
+  <!-- SEKME 3: AYARLAR -->
+  <div class="tab-view" id="viewSettings">
     <div class="settings-card">
-      <div class="settings-title">Profil & Önbellek</div>
-      <div class="settings-meta">Aktif: <strong id="settingsUserLabel">DEMİR</strong> • <span id="cacheStatus"></span></div>
-      <div class="backup-row">
-        <button class="gold-btn" id="exportJsonBtn" type="button">JSON Dışa Aktar</button>
-        <button class="gold-btn outline" id="importJsonBtn" type="button">JSON İçe Aktar</button>
-        <input type="file" id="importJsonInput" accept="application/json" style="display:none;" />
+      <div class="settings-title">Etiket Altyapısı Testi</div>
+      <div class="settings-meta">
+        "Bugüne Özel" olarak eklediğin maddeler aşağıda otomatik gruplanır. Bir etikete dokunarak hangi günlerde eklendiğini test edebilirsin.
       </div>
-    </div>
-
-    <div class="settings-card">
-      <div class="settings-title">Etiket Geçmişi</div>
       <div class="test-tag-list" id="testTagList"></div>
       <div class="test-days-box" id="testDaysBox"></div>
     </div>
 
     <div class="settings-card">
-      <div class="settings-title">Arşivlenmiş Şıklar</div>
+      <div class="settings-title">Arşivlenen Şıklar</div>
       <div class="test-days-box" id="archivedHabitsBox"></div>
     </div>
-  </section>
 
-  <div class="icon-modal" id="iconModal" style="display:none;">
-    <div class="icon-modal-card">
-      <div class="section-head">
-        <div class="section-title" id="iconModalTitle">İkon Seç</div>
-        <button class="text-btn" id="closeIconModalBtn" type="button">Kapat</button>
-      </div>
-      <div class="icon-grid" id="iconModalGrid"></div>
-      <div class="icon-custom-row">
-        <input type="text" id="customIconPathInput" placeholder="Örn: jicon8.png" />
-        <button class="add-btn" id="applyCustomIconBtn" type="button">Kullan</button>
+    <div class="settings-card">
+      <div class="settings-title">Veri & Yedekleme</div>
+      <div class="settings-meta" id="cacheStatus">Yerel önbellek aktif</div>
+      <div class="backup-row">
+        <button class="gold-btn" id="exportJsonBtn">JSON Yedek İndir</button>
+        <button class="gold-btn outline" id="importJsonBtn">JSON Yükle</button>
+        <input type="file" id="importJsonInput" accept="application/json,.json" style="display: none;" />
       </div>
     </div>
+
+    <div class="settings-card">
+      <div class="settings-title">Uygulama Bilgisi</div>
+      <div class="settings-meta">
+        Sürüm: <strong>V0.4</strong><br />
+        Aktif Profil: <strong id="settingsUserLabel">demir</strong><br />
+        İpucu: Günlük ekranda ay adına dokunarak anında bugüne dönebilirsin.
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-bar" id="tabBar">
+    <button class="tab-btn active" data-tab="daily">GÜNLÜK</button>
+    <button class="tab-btn" data-tab="monthly">AYLIK</button>
+    <button class="tab-btn" data-tab="settings">AYARLAR</button>
   </div>
 
   <div class="undo-toast" id="undoToast">
-    <span class="undo-msg" id="undoMsg"></span>
-    <button class="undo-btn" id="undoBtn" type="button">Geri Al</button>
+    <span class="undo-msg" id="undoMsg">Silindi</span>
+    <button class="undo-btn" id="undoBtn">Geri Al</button>
   </div>
 
-  <nav class="tab-bar">
-    <button class="tab-btn active" data-tab="daily" type="button">GÜNLÜK</button>
-    <button class="tab-btn" data-tab="monthly" type="button">AYLIK</button>
-    <button class="tab-btn" data-tab="settings" type="button">AYARLAR</button>
-  </nav>
-
-  <script type="module" src="./app.js?v=4.5"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
