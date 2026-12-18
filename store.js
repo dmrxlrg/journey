@@ -322,16 +322,40 @@ export const store = {
     return isNeg ? !checked : checked;
   },
 
-  getHabitStreak(habitId, refDateStr = toDateStr(new Date()), hMap = habits, lMap = allLogs) {
+   getHabitStreak(habitId, refDateStr = toDateStr(new Date()), hMap = habits, lMap = allLogs) {
     const h = hMap[habitId];
     if (!h) return { current: 0, longest: 0 };
 
+    const todayStr = toDateStr(new Date());
     const logDates = Object.keys(lMap).sort();
-    const earliestLog = logDates[0] || refDateStr;
+    const earliestLog = logDates[0] || todayStr;
     const createdStr = h.createdAt ? toDateStr(new Date(h.createdAt)) : earliestLog;
     const startStr = createdStr < earliestLog ? createdStr : earliestLog;
 
-    // Güncel seri (refDateStr'den geriye doğru aktif günler)
+    // En uzun seri (rekor) — yalnızca bugüne kadar olan günler
+    let longest = 0;
+    let run = 0;
+    let walk = startStr;
+    for (let guard = 0; guard < 1500 && walk <= todayStr; guard++) {
+      if (this.isHabitActiveOnDate(h, walk)) {
+        const log = lMap[walk];
+        const done = log ? this.isHabitCompletedOnDate(habitId, h, log) : false;
+        if (done) {
+          run++;
+          if (run > longest) longest = run;
+        } else {
+          run = 0;
+        }
+      }
+      walk = addDays(walk, 1);
+    }
+
+    // Gelecek günlerde güncel seri gösterme
+    if (refDateStr > todayStr) {
+      return { current: 0, longest };
+    }
+
+    // Güncel seri (seçili günden geriye doğru aktif günler)
     let current = 0;
     let cursor = refDateStr;
     for (let guard = 0; guard < 730; guard++) {
@@ -341,14 +365,18 @@ export const store = {
         const done = log ? this.isHabitCompletedOnDate(habitId, h, log) : false;
         if (done) {
           current++;
-        } else if (cursor === refDateStr) {
-          // Bugün henüz yapılmadıysa dünkü seriyi sıfırlamadan devam et
+        } else if (cursor === todayStr) {
+          // Sadece gerçek bugünde henüz yapılmadıysa dünkü seriyi koru
         } else {
           break;
         }
       }
       cursor = addDays(cursor, -1);
     }
+
+    if (current > longest) longest = current;
+    return { current, longest };
+  },
 
     // En uzun seri (rekor)
     let longest = current;
