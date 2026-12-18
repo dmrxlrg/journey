@@ -322,7 +322,7 @@ export const store = {
     return isNeg ? !checked : checked;
   },
 
-   getHabitStreak(habitId, refDateStr = toDateStr(new Date()), hMap = habits, lMap = allLogs) {
+  getHabitStreak(habitId, refDateStr = toDateStr(new Date()), hMap = habits, lMap = allLogs) {
     const h = hMap[habitId];
     if (!h) return { current: 0, longest: 0 };
 
@@ -375,27 +375,6 @@ export const store = {
     }
 
     if (current > longest) longest = current;
-    return { current, longest };
-  },
-
-    // En uzun seri (rekor)
-    let longest = current;
-    let run = 0;
-    let walk = startStr;
-    for (let guard = 0; guard < 1500 && walk <= refDateStr; guard++) {
-      if (this.isHabitActiveOnDate(h, walk)) {
-        const log = lMap[walk];
-        const done = log ? this.isHabitCompletedOnDate(habitId, h, log) : false;
-        if (done) {
-          run++;
-          if (run > longest) longest = run;
-        } else {
-          run = 0;
-        }
-      }
-      walk = addDays(walk, 1);
-    }
-
     return { current, longest };
   },
 
