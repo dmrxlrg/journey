@@ -15,6 +15,7 @@ export const PRESET_COLORS = [
 ];
 
 export const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0]; // Pzt=1 ... Cmt=6, Paz=0
+export const CUSTOM_ICON_NAMES = Array.from({ length: 12 }, (_, i) => `habit${i + 1}.png`);
 
 const DEFAULT_USER = "demir";
 const ACTIVE_USER_KEY = "journey_v1_2_active_user";
@@ -66,7 +67,7 @@ export const normalizeHabit = (raw, index = 0) => {
     unit: typeof item.unit === "string" ? item.unit : "",
     target: typeof item.target === "number" ? item.target : null,
     step: typeof item.step === "number" && item.step > 0 ? item.step : 1,
-    icon: typeof item.icon === "string" ? item.icon : "",
+    icon: typeof item.icon === "string" ? item.icon.trim() : "",
     days: rawDays.length ? Array.from(new Set(rawDays)) : [...ALL_WEEKDAYS],
     importance,
     polarity: item.polarity === "negative" ? "negative" : "positive",
@@ -132,18 +133,26 @@ export const store = {
 
   async initFirebase() {
     callbacks.onSync("", "Bağlanıyor...");
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (!db || !fb) callbacks.onSync("err", "Çevrimdışı (Yerel)");
+    }, 6000);
+
     try {
       const [{ initializeApp }, dbMod] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js")
       ]);
+      clearTimeout(timer);
       const app = initializeApp(firebaseConfig);
       db = dbMod.getDatabase(app);
       fb = dbMod;
       this.connectActiveUser();
     } catch (err) {
+      clearTimeout(timer);
       console.error("Firebase yükleme hatası:", err);
-      callbacks.onSync("err", "Çevrimdışı (Yerel)");
+      if (!timedOut) callbacks.onSync("err", "Çevrimdışı (Yerel)");
     }
   },
 
@@ -155,9 +164,10 @@ export const store = {
     this.connectActiveUser();
   },
 
-  getUserPath(subPath = "") {
+  getUserPath(subPath = "", user = activeUser) {
     const cleanSub = String(subPath).replace(/^\/+|\/+$/g, "");
-    return cleanSub ? `users/${activeUser}/${cleanSub}` : `users/${activeUser}`;
+    const u = normalizeUsername(user);
+    return cleanSub ? `users/${u}/${cleanSub}` : `users/${u}`;
   },
 
   getCacheKey(user = activeUser) {
@@ -204,6 +214,34 @@ export const store = {
     }
   },
 
+  async fetchUserSnapshot(username) {
+    const u = normalizeUsername(username);
+    if (u === activeUser) return { habits, logs: allLogs };
+    if (db && fb) {
+      try {
+        const snap = await fb.get(fb.ref(db, this.getUserPath("", u)));
+        const val = snap.val() || {};
+        const hMap = {};
+        Object.entries(val.habits || {}).forEach(([id, item], idx) => {
+          hMap[id] = normalizeHabit(item, idx);
+        });
+        const lMap = {};
+        Object.entries(val.logs || {}).forEach(([d, item]) => {
+          lMap[d] = normalizeLog(item);
+        });
+        return { habits: hMap, logs: lMap };
+      } catch {}
+    }
+    try {
+      const raw = localStorage.getItem(this.getCacheKey(u));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { habits: parsed.habits || {}, logs: parsed.logs || {} };
+      }
+    } catch {}
+    return { habits: {}, logs: {} };
+  },
+
   ref(subPath = "") {
     if (!db || !fb) return null;
     return fb.ref(db, this.getUserPath(subPath));
@@ -214,7 +252,10 @@ export const store = {
     this.loadCache();
     callbacks.onChange();
 
-    if (!db || !fb) return;
+    if (!db || !fb) {
+      callbacks.onSync("err", "Yerel mod");
+      return;
+    }
     callbacks.onSync("", "Bağlanıyor...");
 
     const unsubHabits = fb.onValue(this.ref("habits"), (snap) => {
@@ -249,10 +290,10 @@ export const store = {
     return allLogs[dateStr];
   },
 
-  getOrderedHabitIds() {
-    return Object.keys(habits)
-      .filter((id) => !habits[id].archived)
-      .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0) || (habits[a].createdAt ?? 0) - (habits[b].createdAt ?? 0));
+  getOrderedHabitIds(hMap = habits) {
+    return Object.keys(hMap)
+      .filter((id) => !hMap[id].archived)
+      .sort((a, b) => (hMap[a].order ?? 0) - (hMap[b].order ?? 0) || (hMap[a].createdAt ?? 0) - (hMap[b].createdAt ?? 0));
   },
 
   getArchivedHabitIds() {
@@ -264,8 +305,70 @@ export const store = {
   isHabitActiveOnDate(habit, dateStr) {
     if (!habit) return false;
     const days = Array.isArray(habit.days) && habit.days.length ? habit.days : ALL_WEEKDAYS;
-    const dow = parseDateStr(dateStr).getDay(); // 0=Paz, 1=Pzt ... 6=Cmt
+    const dow = parseDateStr(dateStr).getDay();
     return days.includes(dow);
+  },
+
+  isHabitCompletedOnDate(habitId, habit, log) {
+    if (!habit) return false;
+    const isNeg = habit.polarity === "negative";
+    if (habit.type === "numeric") {
+      const x = Number(log?.values?.[habitId] || 0);
+      const T = Number(habit.target || 0);
+      if (isNeg) return T > 0 ? x < T : x === 0;
+      return T > 0 ? x >= T : x > 0;
+    }
+    const checked = Boolean(log?.checks?.[habitId]);
+    return isNeg ? !checked : checked;
+  },
+
+  getHabitStreak(habitId, refDateStr = toDateStr(new Date()), hMap = habits, lMap = allLogs) {
+    const h = hMap[habitId];
+    if (!h) return { current: 0, longest: 0 };
+
+    const logDates = Object.keys(lMap).sort();
+    const earliestLog = logDates[0] || refDateStr;
+    const createdStr = h.createdAt ? toDateStr(new Date(h.createdAt)) : earliestLog;
+    const startStr = createdStr < earliestLog ? createdStr : earliestLog;
+
+    // Güncel seri (refDateStr'den geriye doğru aktif günler)
+    let current = 0;
+    let cursor = refDateStr;
+    for (let guard = 0; guard < 730; guard++) {
+      if (cursor < startStr && !lMap[cursor]) break;
+      if (this.isHabitActiveOnDate(h, cursor)) {
+        const log = lMap[cursor];
+        const done = log ? this.isHabitCompletedOnDate(habitId, h, log) : false;
+        if (done) {
+          current++;
+        } else if (cursor === refDateStr) {
+          // Bugün henüz yapılmadıysa dünkü seriyi sıfırlamadan devam et
+        } else {
+          break;
+        }
+      }
+      cursor = addDays(cursor, -1);
+    }
+
+    // En uzun seri (rekor)
+    let longest = current;
+    let run = 0;
+    let walk = startStr;
+    for (let guard = 0; guard < 1500 && walk <= refDateStr; guard++) {
+      if (this.isHabitActiveOnDate(h, walk)) {
+        const log = lMap[walk];
+        const done = log ? this.isHabitCompletedOnDate(habitId, h, log) : false;
+        if (done) {
+          run++;
+          if (run > longest) longest = run;
+        } else {
+          run = 0;
+        }
+      }
+      walk = addDays(walk, 1);
+    }
+
+    return { current, longest };
   },
 
   calculateHabitDayScore(habitId, habit, log) {
@@ -287,12 +390,12 @@ export const store = {
     return checked ? sign * 10 * w : 0;
   },
 
-  calculateDayScore(dateStr) {
-    const log = allLogs[dateStr] || {};
+  calculateDayScore(dateStr, hMap = habits, lMap = allLogs) {
+    const log = lMap[dateStr] || {};
     let total = 0;
 
-    this.getOrderedHabitIds().forEach((id) => {
-      const h = habits[id];
+    this.getOrderedHabitIds(hMap).forEach((id) => {
+      const h = hMap[id];
       if (!this.isHabitActiveOnDate(h, dateStr)) return;
       total += this.calculateHabitDayScore(id, h, log);
     });
@@ -300,7 +403,7 @@ export const store = {
     return Math.round(total * 10) / 10;
   },
 
-  calculateWeekScore(anyDateStr) {
+  calculateWeekScore(anyDateStr, hMap = habits, lMap = allLogs) {
     const dt = parseDateStr(anyDateStr);
     const dow = dt.getDay();
     const diffToMonday = dow === 0 ? -6 : 1 - dow;
@@ -308,14 +411,14 @@ export const store = {
 
     let total = 0;
     for (let i = 0; i < 7; i++) {
-      total += this.calculateDayScore(addDays(mondayStr, i));
+      total += this.calculateDayScore(addDays(mondayStr, i), hMap, lMap);
     }
     return Math.round(total * 10) / 10;
   },
 
-  getAllTagStats() {
+  getAllTagStats(lMap = allLogs) {
     const map = new Map();
-    Object.entries(allLogs).forEach(([dateStr, log]) => {
+    Object.entries(lMap).forEach(([dateStr, log]) => {
       const seenInDay = new Set();
       Object.values(log.extras || {}).forEach((ex) => {
         const key = ex.tagKey || normalizeTagKey(ex.text);
@@ -343,6 +446,7 @@ export const store = {
     unit = "",
     target = null,
     step = 1,
+    icon = "",
     days = ALL_WEEKDAYS,
     importance = 5,
     polarity = "positive"
@@ -356,7 +460,7 @@ export const store = {
       unit: String(unit || "").trim(),
       target: target !== null && target !== "" && !Number.isNaN(Number(target)) ? Number(target) : null,
       step: step && Number(step) > 0 ? Number(step) : 1,
-      icon: "",
+      icon: String(icon || "").trim(),
       days,
       importance,
       polarity,
@@ -371,14 +475,15 @@ export const store = {
     if (db && fb) await fb.set(this.ref(`habits/${newId}`), payload);
   },
 
-  async updateHabitMeta(habitId, { days, importance, polarity }) {
+  async updateHabitMeta(habitId, { days, importance, polarity, icon }) {
     const h = habits[habitId];
     if (!h) return;
     const updated = normalizeHabit({
       ...h,
       days: Array.isArray(days) ? days : h.days,
       importance: importance !== undefined ? importance : h.importance,
-      polarity: polarity || h.polarity
+      polarity: polarity || h.polarity,
+      icon: icon !== undefined ? String(icon).trim() : h.icon
     }, h.order);
     habits[habitId] = updated;
     this.saveCache();
