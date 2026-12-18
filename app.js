@@ -1,5 +1,5 @@
 import {
-  store, PRESET_COLORS, toDateStr, parseDateStr, addDays,
+  store, PRESET_COLORS, ALL_WEEKDAYS, toDateStr, parseDateStr, addDays,
   normalizeHabit, normalizeLog
 } from "./store.js";
 
@@ -12,6 +12,7 @@ viewMonthDate.setDate(1);
 let selectedColor = PRESET_COLORS[0];
 let selectedTestTagKey = null;
 let manageOpen = false;
+let editingHabitId = null;
 let noteTimer = null;
 let pendingNote = null;
 let undoTimer = null;
@@ -20,6 +21,8 @@ let lastUndoAction = null;
 // DOM Referansları
 const threeDayStrip = document.getElementById("threeDayStrip");
 const dailyMonthLabel = document.getElementById("dailyMonthLabel");
+const dailyScoreVal = document.getElementById("dailyScoreVal");
+const weeklyScoreVal = document.getElementById("weeklyScoreVal");
 const habitList = document.getElementById("habitList");
 const extraChipsRow = document.getElementById("extraChipsRow");
 const quickTagsRow = document.getElementById("quickTagsRow");
@@ -50,8 +53,22 @@ const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
 const habitTypeSelect = document.getElementById("habitTypeSelect");
+const habitPolaritySelect = document.getElementById("habitPolaritySelect");
 const numericFields = document.getElementById("numericFields");
+const newHabitImportance = document.getElementById("newHabitImportance");
+const newHabitImportanceVal = document.getElementById("newHabitImportanceVal");
+const newHabitDays = document.getElementById("newHabitDays");
 const archivedHabitsBox = document.getElementById("archivedHabitsBox");
+
+// Mevcut Şık Ayarları Modalı DOM
+const habitMetaModal = document.getElementById("habitMetaModal");
+const editMetaTitle = document.getElementById("editMetaTitle");
+const editPolaritySelect = document.getElementById("editPolaritySelect");
+const editImportanceInput = document.getElementById("editImportanceInput");
+const editImportanceVal = document.getElementById("editImportanceVal");
+const editHabitDays = document.getElementById("editHabitDays");
+const cancelMetaBtn = document.getElementById("cancelMetaBtn");
+const saveMetaBtn = document.getElementById("saveMetaBtn");
 
 // Renk & Sayı Yardımcıları
 function normalizeHex(hex) {
@@ -76,6 +93,74 @@ function formatNum(n) {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(".", ",");
 }
 
+function formatScore(n) {
+  const val = Math.round(Number(n || 0) * 10) / 10;
+  const text = Number.isInteger(val) ? String(val) : String(val).replace(".", ",");
+  return val > 0 ? `+${text}` : text;
+}
+
+function getSelectedDaysFromContainer(container) {
+  return Array.from(container.querySelectorAll(".day-pill.active"))
+    .map((btn) => Number(btn.dataset.day));
+}
+
+function bindWeekdayPicker(container) {
+  container.querySelectorAll(".day-pill").forEach((btn) => {
+    btn.onclick = () => btn.classList.toggle("active");
+  });
+}
+
+bindWeekdayPicker(newHabitDays);
+bindWeekdayPicker(editHabitDays);
+
+newHabitImportance.oninput = () => {
+  newHabitImportanceVal.innerText = newHabitImportance.value;
+};
+
+editImportanceInput.oninput = () => {
+  editImportanceVal.innerText = editImportanceInput.value;
+};
+
+function openHabitMetaModal(habitId) {
+  const h = store.getHabits()[habitId];
+  if (!h) return;
+  editingHabitId = habitId;
+  editMetaTitle.innerText = `${h.name} — Ayarlar`;
+  editPolaritySelect.value = h.polarity === "negative" ? "negative" : "positive";
+  editImportanceInput.value = String(h.importance ?? 5);
+  editImportanceVal.innerText = String(h.importance ?? 5);
+
+  const activeDays = Array.isArray(h.days) && h.days.length ? h.days : ALL_WEEKDAYS;
+  editHabitDays.querySelectorAll(".day-pill").forEach((btn) => {
+    btn.classList.toggle("active", activeDays.includes(Number(btn.dataset.day)));
+  });
+
+  habitMetaModal.style.display = "flex";
+}
+
+function closeHabitMetaModal() {
+  editingHabitId = null;
+  habitMetaModal.style.display = "none";
+}
+
+cancelMetaBtn.onclick = closeHabitMetaModal;
+habitMetaModal.onclick = (e) => {
+  if (e.target === habitMetaModal) closeHabitMetaModal();
+};
+
+saveMetaBtn.onclick = async () => {
+  if (!editingHabitId) return;
+  const days = getSelectedDaysFromContainer(editHabitDays);
+  if (!days.length) {
+    alert("En az 1 gün seçmelisin.");
+    return;
+  }
+  const importance = Number(editImportanceInput.value);
+  const polarity = editPolaritySelect.value;
+  await store.updateHabitMeta(editingHabitId, { days, importance, polarity });
+  closeHabitMetaModal();
+};
+
 function getUsedHabitColors() {
   const habits = store.getHabits();
   const used = new Set();
@@ -91,7 +176,6 @@ function pickAvailableColor(preferredHex = null) {
   if (pref && !used.has(pref)) return preferredHex;
   const freePreset = PRESET_COLORS.find((c) => !used.has(normalizeHex(c)));
   if (freePreset) return freePreset;
-  // Tüm hazır renkler doluysa rastgele benzersiz hex üret
   for (let i = 0; i < 30; i++) {
     const rand = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
     if (!used.has(rand)) return rand;
@@ -312,22 +396,34 @@ document.getElementById("addHabitBtn").onclick = async () => {
   const name = nameEl.value.trim();
   if (!name) return;
 
+  const days = getSelectedDaysFromContainer(newHabitDays);
+  if (!days.length) {
+    alert("En az 1 gün seçmelisin.");
+    return;
+  }
+
   const colorToUse = pickAvailableColor(selectedColor);
   if (getUsedHabitColors().has(normalizeHex(selectedColor))) {
     alert("Seçtiğin renk başka bir şıkta kullanılıyor; boş bir renk seçildi.");
   }
 
   const type = habitTypeSelect.value;
+  const polarity = habitPolaritySelect.value;
+  const importance = Number(newHabitImportance.value);
   const unit = document.getElementById("newHabitUnit").value.trim();
   const target = document.getElementById("newHabitTarget").value;
   const step = document.getElementById("newHabitStep").value;
 
-  await store.addHabit({ name, color: colorToUse, type, unit, target, step });
+  await store.addHabit({ name, color: colorToUse, type, unit, target, step, days, importance, polarity });
 
   nameEl.value = "";
   document.getElementById("newHabitUnit").value = "";
   document.getElementById("newHabitTarget").value = "";
   document.getElementById("newHabitStep").value = "";
+  habitPolaritySelect.value = "positive";
+  newHabitImportance.value = "5";
+  newHabitImportanceVal.innerText = "5";
+  newHabitDays.querySelectorAll(".day-pill").forEach((btn) => btn.classList.add("active"));
   selectedColor = pickAvailableColor();
   syncColorPaletteState();
 };
@@ -362,7 +458,7 @@ document.getElementById("exportJsonBtn").onclick = async () => {
   await flushPendingNote();
   const backup = {
     app: "Journey",
-    version: "V0.4",
+    version: "V0.5",
     user: store.getActiveUser(),
     exportedAt: new Date().toISOString(),
     habits: store.getHabits(),
@@ -410,6 +506,18 @@ importJsonInput.onchange = async (e) => {
   }
 };
 
+// Gün & Hafta Puanı Gösterimi
+function renderScores() {
+  const dScore = store.calculateDayScore(selectedDate);
+  const wScore = store.calculateWeekScore(selectedDate);
+
+  dailyScoreVal.innerText = formatScore(dScore);
+  dailyScoreVal.className = "score-val" + (dScore > 0 ? " pos" : dScore < 0 ? " neg" : "");
+
+  weeklyScoreVal.innerText = formatScore(wScore);
+  weeklyScoreVal.className = "score-val" + (wScore > 0 ? " pos" : wScore < 0 ? " neg" : "");
+}
+
 // Ekran Çizim Fonksiyonları
 function renderThreeDays() {
   threeDayStrip.innerHTML = "";
@@ -419,7 +527,7 @@ function renderThreeDays() {
 
   const habits = store.getHabits();
   const allLogs = store.getLogs();
-  const habitKeys = store.getOrderedHabitIds();
+  const allHabitKeys = store.getOrderedHabitIds();
 
   [-1, 0, 1].forEach((offset) => {
     const dStr = addDays(selectedDate, offset);
@@ -427,12 +535,13 @@ function renderThreeDays() {
     const isCenter = offset === 0;
     const dayChecks = (allLogs[dStr] && allLogs[dStr].checks) || {};
     const dayValues = (allLogs[dStr] && allLogs[dStr].values) || {};
+    const activeKeys = allHabitKeys.filter((id) => store.isHabitActiveOnDate(habits[id], dStr));
 
     const dayLabel = dt.toLocaleDateString("tr-TR", { weekday: isCenter ? "long" : "short" }).toLocaleUpperCase("tr-TR");
     const card = document.createElement("div");
     card.className = "day-card" + (isCenter ? " center-day" : "") + (dStr === today ? " is-today" : "");
 
-    const sqHtml = habitKeys.map((id) => {
+    const sqHtml = activeKeys.map((id) => {
       const h = habits[id];
       const col = h.color || "#FDE091";
       let fill = 0;
@@ -471,19 +580,31 @@ function renderHabits() {
   habitList.innerHTML = "";
   const habits = store.getHabits();
   const allLogs = store.getLogs();
-  const keys = store.getOrderedHabitIds();
+  const allKeys = store.getOrderedHabitIds();
 
-  if (!keys.length) {
+  if (!allKeys.length) {
     habitList.innerHTML = `<div class="empty-hint">Henüz sabit şık yok. "Düzenle" ile ekleyebilirsin.</div>`;
     return;
   }
 
+  // Düzenleme modunda tüm şıkları göster ki her gün düzenlenebilsin; normal modda sadece o gün aktif olanları göster
+  const visibleKeys = manageOpen
+    ? allKeys
+    : allKeys.filter((id) => store.isHabitActiveOnDate(habits[id], selectedDate));
+
+  if (!visibleKeys.length) {
+    habitList.innerHTML = `<div class="empty-hint">Bugün için aktif şık yok. "Düzenle" ile günleri değiştirebilirsin.</div>`;
+    return;
+  }
+
   const dayLog = allLogs[selectedDate] || { checks: {}, values: {} };
-  keys.forEach((id) => {
+  visibleKeys.forEach((id) => {
     const h = habits[id];
     const col = h.color || "#34C759";
     const checked = !!(dayLog.checks && dayLog.checks[id]);
     const val = (dayLog.values && dayLog.values[id]) || 0;
+    const isNeg = h.polarity === "negative";
+    const metaBadge = `<span class="habit-meta-tag${isNeg ? " neg" : ""}">${isNeg ? "−" : "+"}${h.importance ?? 5}</span>`;
 
     const div = document.createElement("div");
     div.className = "habit-item" + (checked ? " checked" : "");
@@ -492,6 +613,7 @@ function renderHabits() {
     if (manageOpen) {
       rightHtml = `
         <div class="manage-actions">
+          <button class="mini-act-btn meta-btn" title="Gün / Önem / Yön">Ayar</button>
           <button class="mini-act-btn up-btn" title="Yukarı">↑</button>
           <button class="mini-act-btn down-btn" title="Aşağı">↓</button>
           <button class="mini-act-btn arch-btn" title="Arşivle">Arşiv</button>
@@ -516,11 +638,13 @@ function renderHabits() {
       <div class="habit-left">
         <span class="color-badge" style="background: ${col};"></span>
         <span>${h.name}</span>
+        ${metaBadge}
       </div>
       ${rightHtml}
     `;
 
     if (manageOpen) {
+      div.querySelector(".meta-btn").onclick = (e) => { e.stopPropagation(); openHabitMetaModal(id); };
       div.querySelector(".up-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, -1); };
       div.querySelector(".down-btn").onclick = (e) => { e.stopPropagation(); store.moveHabit(id, 1); };
       div.querySelector(".arch-btn").onclick = (e) => { e.stopPropagation(); store.setHabitArchived(id, true); };
@@ -740,7 +864,6 @@ function renderMonthly() {
     cell.className = "cal-cell" + (dStr === today ? " is-today" : "");
 
     if (monthlyMode === "detail" && seriesList.length === 1) {
-      // Tek seçimde tam ısı haritası / dolu renk görünümü
       const s = seriesList[0];
       const pt = s.points[day - 1];
       cell.classList.add("heat-cell");
@@ -768,7 +891,6 @@ function renderMonthly() {
         cell.innerHTML = `<div class="cal-num" style="margin:0;">${day}</div>`;
       }
     } else if (monthlyMode === "detail" && seriesList.length > 1) {
-      // Çoklu seçimde her şık/etiket için ayrı renkli doluluk çubuğu
       const barsHtml = seriesList.map((s) => {
         const pt = s.points[day - 1];
         const rawColor = s.item.color.toLowerCase() === "#6d0e09" ? "#FDE091" : s.item.color;
@@ -803,7 +925,6 @@ function renderMonthly() {
     monthGrid.appendChild(cell);
   }
 
-  // Detaylı görünüm özet & çoklu çizgi grafiği
   if (monthlyMode === "detail" && seriesList.length > 0) {
     if (seriesList.length === 1) {
       const s = seriesList[0];
@@ -839,7 +960,6 @@ function renderMultiLineChart(seriesList, daysCount) {
   const isSingleNumeric = seriesList.length === 1 && seriesList[0].item.type === "numeric";
   const singleMax = isSingleNumeric ? (seriesList[0].maxVal > 0 ? seriesList[0].maxVal : 1) : 1;
 
-  // Yatay kılavuz çizgileri (%0, %33, %67, %100 veya tek sayısal ise gerçek değerler)
   const ySteps = 3;
   let gridHtml = "";
   for (let i = 0; i <= ySteps; i++) {
@@ -856,7 +976,6 @@ function renderMultiLineChart(seriesList, daysCount) {
     `;
   }
 
-  // X ekseni gün etiketleri
   const xTicks = [1, 5, 10, 15, 20, 25, daysCount].filter((d, idx, arr) => d <= daysCount && arr.indexOf(d) === idx);
   let xLabelsHtml = "";
   xTicks.forEach((d) => {
@@ -867,7 +986,6 @@ function renderMultiLineChart(seriesList, daysCount) {
     `;
   });
 
-  // Her seçili öğe için çizgi ve noktalar
   const linesHtml = seriesList.map((s) => {
     const lineCol = s.item.color.toLowerCase() === "#6d0e09" ? "#FDE091" : s.item.color;
     const denom = s.maxVal > 0 ? s.maxVal : 1;
@@ -979,6 +1097,7 @@ function renderAll() {
   syncColorPaletteState();
   renderProfileButtons();
   renderThreeDays();
+  renderScores();
   renderHabits();
   renderExtras();
   renderNote();
