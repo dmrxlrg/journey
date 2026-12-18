@@ -432,7 +432,7 @@ function renderThreeDays() {
     const card = document.createElement("div");
     card.className = "day-card" + (isCenter ? " center-day" : "") + (dStr === today ? " is-today" : "");
 
-    const sqHtml = habitKeys.map((id) => {
+      const sqHtml = habitKeys.map((id) => {
       const h = habits[id];
       const col = h.color || "#FDE091";
       let fill = 0;
@@ -445,6 +445,21 @@ function renderThreeDays() {
         else if (pct >= 25) fill = 25;
       } else {
         fill = dayChecks[id] ? 100 : 0;
+      }
+
+      if (h.icon) {
+        const stateCls = fill >= 100 ? "state-done" : fill > 0 ? "state-partial" : "state-empty";
+        return `
+          <span class="habit-sq-slot ${stateCls}" style="--sq-color:${col};--sq-mask:url('${h.icon}');" title="${h.name} (${fill}%)">
+            <span class="habit-sq-silhouette" aria-hidden="true"></span>
+            <img class="habit-sq-icon" src="${h.icon}" alt="${h.name}" onerror="this.closest('.habit-sq-slot').outerHTML='<span class=\\'habit-sq\\' style=\\'--sq-color:${col};--sq-fill:${fill}%;\\' title=\\'${h.name}\\'></span>';" />
+          </span>
+        `;
+      }
+
+      return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
+    }).join("");
+
       }
 
       return `<span class="habit-sq" style="--sq-color: ${col}; --sq-fill: ${fill}%;" title="${h.name}"></span>`;
