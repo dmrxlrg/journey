@@ -1028,9 +1028,24 @@ function renderAll() {
     renderArchivedHabits();
   }
 }
+window.addEventListener("error", (ev) => {
+  setSyncState("err", `Hata: ${ev.message || "JS"}`);
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const msg = ev.reason?.message || String(ev.reason || "Promise");
+  setSyncState("err", `Hata: ${msg}`);
+});
 
-store.init({
-  onChange: () => renderAll(),
-  onSync: (state, text) => setSyncState(state, text),
-  onCache: (text) => { cacheStatus.innerText = text; }
+try {
+  store.init({
+    onChange: () => renderAll(),
+    onSync: (state, text) => setSyncState(state, text),
+    onCache: (text) => { if (cacheStatus) cacheStatus.innerText = text; }
+  });
+} catch (err) {
+  console.error("store.init hatası:", err);
+  setSyncState("err", `Başlatma hatası: ${err.message}`);
+}
+
+
 });
