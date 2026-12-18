@@ -19,7 +19,7 @@
   <div class="ios-top-cover"></div>
 
   <div class="micro-bar">
-    <span class="version-badge">V0.5</span>
+    <span class="version-badge">V1.0</span>
     <div class="sync-dot" id="syncDot"><span></span><div id="syncText">Başlatılıyor...</div></div>
   </div>
 
@@ -38,7 +38,6 @@
 
     <div class="three-day-strip" id="threeDayStrip"></div>
 
-    <!-- GÜNLÜK & HAFTALIK PUAN ÖZETİ -->
     <div class="score-summary-bar" id="scoreSummaryBar">
       <div class="score-pill">
         <span class="score-label">GÜN PUANI</span>
@@ -101,6 +100,12 @@
             </div>
           </div>
 
+          <div class="meta-row">
+            <span class="meta-label">Custom PNG İkon (isteğe bağlı — habit1.png, habit2.png...):</span>
+            <div class="icon-picker-grid" id="newHabitIconPicker"></div>
+            <input type="text" id="newHabitIconInput" placeholder="Veya dosya adı yaz (ör. habit13.png)" />
+          </div>
+
           <div class="color-row" id="colorPalette">
             <span class="color-row-label">Renk:</span>
           </div>
@@ -144,15 +149,12 @@
     </div>
     <div class="cal-grid" id="monthGrid"></div>
 
-    <!-- DETAYLI GÖRÜNÜM PANELİ -->
     <div class="detail-panel" id="detailPanel" style="display: none;">
       <div class="detail-picker" id="detailPickerList"></div>
       <div class="detail-toolbar">
         <button class="text-btn detail-select-all" id="selectAllDetailBtn" type="button">Hepsini Seç</button>
       </div>
-
       <div class="detail-summary" id="detailSummary"></div>
-
       <div class="settings-card chart-card" id="detailChartCard" style="display: none;">
         <div class="chart-head">
           <div class="settings-title" id="detailChartTitle" style="margin: 0;">GRAFİK</div>
@@ -163,7 +165,54 @@
     </div>
   </div>
 
-  <!-- SEKME 3: AYARLAR -->
+  <!-- SEKME 3: ANALİZ (ISI HARİTASI + WRAPPED & KARŞILAŞTIRMA) -->
+  <div class="tab-view" id="viewAnalytics">
+    <div class="sub-tab-bar" id="analyticsSubTabs">
+      <button class="sub-tab-btn active" data-amode="heatmap">ISI HARİTASI</button>
+      <button class="sub-tab-btn" data-amode="wrapped">WRAPPED &amp; KARŞILAŞTIR</button>
+    </div>
+
+    <div id="heatmapSection">
+      <div class="settings-card">
+        <div class="settings-title">Bağımsız Isı Haritası</div>
+        <div class="filter-row">
+          <select id="hmFilterSelect"></select>
+          <select id="hmRangeSelect">
+            <option value="90">Son 90 Gün</option>
+            <option value="180">Son 180 Gün</option>
+            <option value="365">Son 365 Gün</option>
+          </select>
+        </div>
+        <div class="settings-meta" id="hmStatsText" style="margin-top:8px;"></div>
+        <div class="heatmap-scroll">
+          <div class="heatmap-grid" id="heatmapGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="wrappedSection" style="display: none;">
+      <div class="settings-card">
+        <div class="section-head" style="margin-bottom: 12px;">
+          <div class="settings-title" style="margin:0;">Journey Wrapped</div>
+          <select id="wrappedPeriodSelect" class="mini-select">
+            <option value="month">Bu Ay</option>
+            <option value="year">Bu Yıl</option>
+            <option value="all">Tüm Zamanlar</option>
+          </select>
+        </div>
+        <div class="wrapped-grid" id="wrappedCards"></div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-title">DEMİR vs GÖKÇE</div>
+        <div class="compare-grid" id="compareBox">
+          <div class="settings-meta" style="margin:0;">Karşılaştırma yükleniyor...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEKME 4: AYARLAR -->
   <div class="tab-view" id="viewSettings">
     <div class="settings-card">
       <div class="settings-title">Etiket Altyapısı Testi</div>
@@ -180,7 +229,7 @@
     </div>
 
     <div class="settings-card">
-      <div class="settings-title">Veri & Yedekleme</div>
+      <div class="settings-title">Veri &amp; Yedekleme</div>
       <div class="settings-meta" id="cacheStatus">Yerel önbellek aktif</div>
       <div class="backup-row">
         <button class="gold-btn" id="exportJsonBtn">JSON Yedek İndir</button>
@@ -192,14 +241,14 @@
     <div class="settings-card">
       <div class="settings-title">Uygulama Bilgisi</div>
       <div class="settings-meta">
-        Sürüm: <strong>V0.5</strong><br />
+        Sürüm: <strong>V1.0</strong><br />
         Aktif Profil: <strong id="settingsUserLabel">demir</strong><br />
         İpucu: Günlük ekranda ay adına dokunarak anında bugüne dönebilirsin.
       </div>
     </div>
   </div>
 
-  <!-- MEVCUT ŞIK AYARLARI MODALI (GÜN / ÖNEM / +-) -->
+  <!-- MEVCUT ŞIK AYARLARI MODALI (GÜN / ÖNEM / +- / İKON) -->
   <div class="modal-backdrop" id="habitMetaModal" style="display: none;">
     <div class="modal-card">
       <div class="modal-title" id="editMetaTitle">Şık Ayarları</div>
@@ -232,6 +281,12 @@
         </div>
       </div>
 
+      <div class="meta-row">
+        <span class="meta-label">Custom PNG İkon:</span>
+        <div class="icon-picker-grid" id="editHabitIconPicker"></div>
+        <input type="text" id="editHabitIconInput" placeholder="Dosya adı (ör. habit1.png)" />
+      </div>
+
       <div class="modal-actions">
         <button type="button" class="gold-btn outline" id="cancelMetaBtn">İptal</button>
         <button type="button" class="gold-btn" id="saveMetaBtn">Kaydet</button>
@@ -242,6 +297,7 @@
   <div class="tab-bar" id="tabBar">
     <button class="tab-btn active" data-tab="daily">GÜNLÜK</button>
     <button class="tab-btn" data-tab="monthly">AYLIK</button>
+    <button class="tab-btn" data-tab="analytics">ANALİZ</button>
     <button class="tab-btn" data-tab="settings">AYARLAR</button>
   </div>
 
