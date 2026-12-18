@@ -14,6 +14,8 @@ export const PRESET_COLORS = [
   "#FF375F", "#FFD60A", "#64D2FF", "#6D0E09"
 ];
 
+export const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0]; // Pzt=1 ... Cmt=6, Paz=0
+
 const DEFAULT_USER = "demir";
 const ACTIVE_USER_KEY = "journey_v1_2_active_user";
 
@@ -50,6 +52,13 @@ export const addDays = (str, delta) => {
 
 export const normalizeHabit = (raw, index = 0) => {
   const item = raw && typeof raw === "object" ? raw : {};
+  const rawDays = Array.isArray(item.days)
+    ? item.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : ALL_WEEKDAYS;
+  const importance = Number.isFinite(Number(item.importance))
+    ? Math.min(10, Math.max(0, Number(item.importance)))
+    : 5;
+
   return {
     name: String(item.name || "").trim(),
     color: item.color || PRESET_COLORS[0],
@@ -58,6 +67,9 @@ export const normalizeHabit = (raw, index = 0) => {
     target: typeof item.target === "number" ? item.target : null,
     step: typeof item.step === "number" && item.step > 0 ? item.step : 1,
     icon: typeof item.icon === "string" ? item.icon : "",
+    days: rawDays.length ? Array.from(new Set(rawDays)) : [...ALL_WEEKDAYS],
+    importance,
+    polarity: item.polarity === "negative" ? "negative" : "positive",
     order: typeof item.order === "number" ? item.order : index,
     archived: Boolean(item.archived),
     createdAt: typeof item.createdAt === "number" ? item.createdAt : 0
@@ -242,15 +254,63 @@ export const store = {
       .filter((id) => !habits[id].archived)
       .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0) || (habits[a].createdAt ?? 0) - (habits[b].createdAt ?? 0));
   },
+
   getArchivedHabitIds() {
     return Object.keys(habits)
       .filter((id) => habits[id].archived)
       .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0));
   },
-  getArchivedHabitIds() {
-    return Object.keys(habits)
-      .filter((id) => habits[id].archived)
-      .sort((a, b) => (habits[a].order ?? 0) - (habits[b].order ?? 0));
+
+  isHabitActiveOnDate(habit, dateStr) {
+    if (!habit) return false;
+    const days = Array.isArray(habit.days) && habit.days.length ? habit.days : ALL_WEEKDAYS;
+    const dow = parseDateStr(dateStr).getDay(); // 0=Paz, 1=Pzt ... 6=Cmt
+    return days.includes(dow);
+  },
+
+  calculateHabitDayScore(habitId, habit, log) {
+    const w = Number(habit?.importance) || 0;
+    if (w <= 0) return 0;
+
+    const sign = habit.polarity === "negative" ? -1 : 1;
+
+    if (habit.type === "numeric") {
+      const x = Math.max(0, Number(log?.values?.[habitId]) || 0);
+      const T = Number(habit.target) || 0;
+      if (T <= 0 || x === 0) return 0;
+      const base = 10 * w * (x / T);
+      const bonus = x >= T ? 2 * w : 0;
+      return sign * (base + bonus);
+    }
+
+    const checked = Boolean(log?.checks?.[habitId]);
+    return checked ? sign * 10 * w : 0;
+  },
+
+  calculateDayScore(dateStr) {
+    const log = allLogs[dateStr] || {};
+    let total = 0;
+
+    this.getOrderedHabitIds().forEach((id) => {
+      const h = habits[id];
+      if (!this.isHabitActiveOnDate(h, dateStr)) return;
+      total += this.calculateHabitDayScore(id, h, log);
+    });
+
+    return Math.round(total * 10) / 10;
+  },
+
+  calculateWeekScore(anyDateStr) {
+    const dt = parseDateStr(anyDateStr);
+    const dow = dt.getDay();
+    const diffToMonday = dow === 0 ? -6 : 1 - dow;
+    const mondayStr = addDays(anyDateStr, diffToMonday);
+
+    let total = 0;
+    for (let i = 0; i < 7; i++) {
+      total += this.calculateDayScore(addDays(mondayStr, i));
+    }
+    return Math.round(total * 10) / 10;
   },
 
   getAllTagStats() {
@@ -276,7 +336,17 @@ export const store = {
     return found ? found.dates : [];
   },
 
-   async addHabit({ name, color, type = "boolean", unit = "", target = null, step = 1 }) {
+  async addHabit({
+    name,
+    color,
+    type = "boolean",
+    unit = "",
+    target = null,
+    step = 1,
+    days = ALL_WEEKDAYS,
+    importance = 5,
+    polarity = "positive"
+  }) {
     const now = Date.now();
     const nextOrder = Object.keys(habits).length;
     const payload = normalizeHabit({
@@ -287,6 +357,9 @@ export const store = {
       target: target !== null && target !== "" && !Number.isNaN(Number(target)) ? Number(target) : null,
       step: step && Number(step) > 0 ? Number(step) : 1,
       icon: "",
+      days,
+      importance,
+      polarity,
       order: nextOrder,
       archived: false,
       createdAt: now
@@ -296,6 +369,21 @@ export const store = {
     this.saveCache();
     callbacks.onChange();
     if (db && fb) await fb.set(this.ref(`habits/${newId}`), payload);
+  },
+
+  async updateHabitMeta(habitId, { days, importance, polarity }) {
+    const h = habits[habitId];
+    if (!h) return;
+    const updated = normalizeHabit({
+      ...h,
+      days: Array.isArray(days) ? days : h.days,
+      importance: importance !== undefined ? importance : h.importance,
+      polarity: polarity || h.polarity
+    }, h.order);
+    habits[habitId] = updated;
+    this.saveCache();
+    callbacks.onChange();
+    if (db && fb) await fb.set(this.ref(`habits/${habitId}`), updated);
   },
 
   async updateNumericValue(dateStr, habitId, nextVal) {
@@ -338,7 +426,6 @@ export const store = {
     }
   },
 
-
   async setHabitArchived(habitId, archived) {
     if (!habits[habitId]) return;
     habits[habitId].archived = Boolean(archived);
@@ -346,7 +433,6 @@ export const store = {
     callbacks.onChange();
     if (db && fb) await fb.set(this.ref(`habits/${habitId}/archived`), Boolean(archived));
   },
-
 
   async restoreHabit(habitId, payload) {
     habits[habitId] = normalizeHabit(payload);
